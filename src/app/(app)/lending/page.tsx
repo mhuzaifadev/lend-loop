@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
-import { Package } from "lucide-react";
-import { EmptyState } from "@/components/shell/EmptyState";
-import { PageHeader } from "@/components/shell/PageHeader";
+import { Suspense } from "react";
+import { LendingView } from "@/components/lending/LendingView";
 
 export const metadata: Metadata = {
   title: "Lending",
@@ -9,16 +8,14 @@ export const metadata: Metadata = {
 
 export default function LendingPage() {
   return (
-    <>
-      <PageHeader
-        title="Lending"
-        subtitle="Requests for your tools, your listings and what's out right now."
-      />
-      <EmptyState
-        title="You haven't listed anything yet"
-        description="Most people start with the thing they lend out most: a drill, a ladder, a tent."
-        icon={<Package className="size-[22px]" />}
-      />
-    </>
+    <Suspense
+      fallback={
+        <div className="rounded-[20px] bg-surface px-6 py-12 text-center text-muted">
+          Loading listings…
+        </div>
+      }
+    >
+      <LendingView />
+    </Suspense>
   );
 }

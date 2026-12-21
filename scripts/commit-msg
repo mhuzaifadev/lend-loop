@@ -1,0 +1,15 @@
+#!/bin/sh
+# Strip agent attribution trailers so Cursor never appears as a co-author.
+msg_file="$1"
+tmp_file="${msg_file}.tmp"
+
+grep -viE \
+  -e '^[[:space:]]*Co-authored-by:[[:space:]]*(Cursor|Grok Build|Cursor Agent)\b' \
+  -e 'cursoragent@cursor\.com' \
+  -e '^[[:space:]]*Made with \[?(Cursor|Grok Build)\]?' \
+  -e '^[[:space:]]*Made-with:[[:space:]]*(Cursor|Grok Build)\b' \
+  "$msg_file" > "$tmp_file"
+
+# Keep a trailing newline and drop leftover blank lines at the end.
+awk 'NF { blank=0 } !NF { blank++ } NF || blank < 2 { print }' "$tmp_file" > "$msg_file"
+rm -f "$tmp_file"

@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
-import { Search } from "lucide-react";
-import { EmptyState } from "@/components/shell/EmptyState";
-import { PageHeader } from "@/components/shell/PageHeader";
+import { Suspense } from "react";
+import { BrowseView } from "@/components/browse/BrowseView";
 
 export const metadata: Metadata = {
   title: "Browse",
@@ -9,16 +8,14 @@ export const metadata: Metadata = {
 
 export default function BrowsePage() {
   return (
-    <>
-      <PageHeader
-        title="Browse"
-        subtitle="Tools neighbors are sharing nearby."
-      />
-      <EmptyState
-        title="No tools to browse yet"
-        description="When neighbors list tools, they will show up here."
-        icon={<Search className="size-[22px]" />}
-      />
-    </>
+    <Suspense
+      fallback={
+        <div className="rounded-[20px] bg-surface px-6 py-12 text-center text-muted">
+          Loading tools…
+        </div>
+      }
+    >
+      <BrowseView />
+    </Suspense>
   );
 }

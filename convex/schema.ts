@@ -2,6 +2,7 @@ import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 import {
   auditActionValidator,
+  auditActorValidator,
   auditTargetTypeValidator,
   availabilityValidator,
   cancelledByValidator,
@@ -28,6 +29,7 @@ export default defineSchema({
     createdAt: v.number(),
   })
     .index("by_token", ["tokenIdentifier"])
+    .index("by_email", ["email"])
     .index("by_trusted", ["isTrustedLender"]),
 
   tools: defineTable({
@@ -126,7 +128,8 @@ export default defineSchema({
   }).index("by_requestId", ["requestId"]),
 
   auditLog: defineTable({
-    actorId: v.id("users"),
+    actorId: v.optional(v.id("users")),
+    actor: auditActorValidator,
     action: auditActionValidator,
     targetType: auditTargetTypeValidator,
     targetId: v.string(),

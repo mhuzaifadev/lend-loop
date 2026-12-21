@@ -105,6 +105,23 @@ describe("admin.setRole", () => {
 
     const me = await asSara.query(api.users.me, {});
     expect(me.role).toBe("admin");
+
+    const audit = await t.run(async (ctx) => {
+      return await ctx.db.query("auditLog").take(5);
+    });
+    expect(audit).toHaveLength(1);
+    expect(audit[0]?.actor).toBe("system");
+    expect(audit[0]?.actorId).toBeUndefined();
+    expect(audit[0]?.action).toBe("role.changed");
+    expect(audit[0]?.targetType).toBe("user");
+    const stored = await t.run(async (ctx) => {
+      return await ctx.db
+        .query("users")
+        .withIndex("by_email", (q) => q.eq("email", "sara@example.com"))
+        .unique();
+    });
+    expect(stored?.email).toBe("sara@example.com");
+    expect(audit[0]?.targetId).toBe(stored?._id);
   });
 
   it("returns NOT_FOUND for an unknown email", async () => {

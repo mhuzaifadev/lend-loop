@@ -39,7 +39,7 @@ export const ensureMe = mutation({
     if (!identity) {
       throw appError("UNAUTHENTICATED");
     }
-    const email = identity.email?.trim();
+    const email = identity.email?.trim().toLowerCase();
     if (!email) {
       throw appError("INVALID", "Your account is missing an email address.");
     }

@@ -93,6 +93,12 @@ export const reminderStatusValidator = v.union(
   v.literal("unknown"),
 );
 
+export const auditActorValidator = v.union(
+  v.literal("user"),
+  v.literal("system"),
+);
+export type AuditActor = "user" | "system";
+
 export const auditActionValidator = v.union(
   v.literal("tool.removed_by_admin"),
   v.literal("user.trusted_set"),
