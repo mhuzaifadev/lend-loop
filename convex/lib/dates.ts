@@ -70,3 +70,15 @@ export function rangesOverlap(
 ): boolean {
   return compareIsoDates(aStart, bEnd) <= 0 && compareIsoDates(bStart, aEnd) <= 0;
 }
+
+export function addIsoDays(isoDate: string, days: number): string {
+  const next = new Date(utcDayMs(isoDate) + days * 86_400_000);
+  const year = next.getUTCFullYear();
+  const month = String(next.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(next.getUTCDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+export function daysBetween(fromDate: string, toDate: string): number {
+  return Math.round((utcDayMs(toDate) - utcDayMs(fromDate)) / 86_400_000);
+}

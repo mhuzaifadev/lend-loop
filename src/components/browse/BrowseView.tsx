@@ -65,6 +65,17 @@ export function BrowseView() {
     listArgs,
     { initialNumItems: 24 },
   );
+  const openRequests = useQuery(
+    api.loans.myRequests,
+    isReady ? { filter: "open" } : "skip",
+  );
+  const askedByLoanId = useMemo(() => {
+    const map = new Map<string, { startDate: string; endDate: string }>();
+    for (const loan of openRequests ?? []) {
+      map.set(loan.id, { startDate: loan.startDate, endDate: loan.endDate });
+    }
+    return map;
+  }, [openRequests]);
 
   function updateParams(next: Record<string, string | null>) {
     const params = new URLSearchParams(searchParams.toString());
@@ -178,6 +189,11 @@ export function BrowseView() {
             <ToolCard
               key={tool.id}
               tool={tool}
+              askedRange={
+                tool.myOpenRequest
+                  ? askedByLoanId.get(tool.myOpenRequest.loanId)
+                  : undefined
+              }
               onOpen={(id) => updateParams({ tool: id })}
             />
           ))}
@@ -188,6 +204,11 @@ export function BrowseView() {
             <ToolRow
               key={tool.id}
               tool={tool}
+              askedRange={
+                tool.myOpenRequest
+                  ? askedByLoanId.get(tool.myOpenRequest.loanId)
+                  : undefined
+              }
               onOpen={(id) => updateParams({ tool: id })}
             />
           ))}

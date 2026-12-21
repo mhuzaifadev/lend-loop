@@ -29,6 +29,7 @@ export function ConfirmDialog({
   cancelLabel = "Cancel",
   onConfirm,
   destructive = false,
+  children,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -38,6 +39,7 @@ export function ConfirmDialog({
   cancelLabel?: string;
   onConfirm: () => void;
   destructive?: boolean;
+  children?: ReactNode;
 }) {
   const isTabletUp = useMediaQuery("(min-width: 744px)");
 
@@ -75,6 +77,7 @@ export function ConfirmDialog({
               <DialogDescription>{description}</DialogDescription>
             ) : null}
           </DialogHeader>
+          {children}
           <DialogFooter className="mx-0 mb-0 rounded-none border-0 bg-transparent p-0">
             {actions}
           </DialogFooter>
@@ -98,6 +101,7 @@ export function ConfirmDialog({
             <SheetDescription>{description}</SheetDescription>
           ) : null}
         </SheetHeader>
+        {children}
         <SheetFooter className="flex-col-reverse gap-2 p-0">{actions}</SheetFooter>
       </SheetContent>
     </Sheet>

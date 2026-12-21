@@ -9,13 +9,21 @@
  */
 
 import type * as admin from "../admin.js";
+import type * as crons from "../crons.js";
+import type * as http from "../http.js";
+import type * as integration from "../integration.js";
 import type * as lib_auth from "../lib/auth.js";
 import type * as lib_dates from "../lib/dates.js";
 import type * as lib_dto from "../lib/dto.js";
 import type * as lib_functions from "../lib/functions.js";
+import type * as lib_hmac from "../lib/hmac.js";
+import type * as lib_integrationText from "../lib/integrationText.js";
 import type * as lib_loanState from "../lib/loanState.js";
 import type * as lib_permissions from "../lib/permissions.js";
 import type * as lib_validators from "../lib/validators.js";
+import type * as loans from "../loans.js";
+import type * as notifications from "../notifications.js";
+import type * as reminders from "../reminders.js";
 import type * as tools from "../tools.js";
 import type * as users from "../users.js";
 
@@ -27,13 +35,21 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   admin: typeof admin;
+  crons: typeof crons;
+  http: typeof http;
+  integration: typeof integration;
   "lib/auth": typeof lib_auth;
   "lib/dates": typeof lib_dates;
   "lib/dto": typeof lib_dto;
   "lib/functions": typeof lib_functions;
+  "lib/hmac": typeof lib_hmac;
+  "lib/integrationText": typeof lib_integrationText;
   "lib/loanState": typeof lib_loanState;
   "lib/permissions": typeof lib_permissions;
   "lib/validators": typeof lib_validators;
+  loans: typeof loans;
+  notifications: typeof notifications;
+  reminders: typeof reminders;
   tools: typeof tools;
   users: typeof users;
 }>;

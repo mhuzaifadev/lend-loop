@@ -1,14 +1,17 @@
 "use client";
 
+import { formatDateRange } from "@/lib/dates";
 import { CategoryTile } from "./CategoryTile";
 import { availabilityState, StatusPill } from "./StatusPill";
 import type { ToolCardData } from "./ToolCard";
 
 export function ToolRow({
   tool,
+  askedRange,
   onOpen,
 }: {
   tool: ToolCardData;
+  askedRange?: { startDate: string; endDate: string };
   onOpen: (toolId: ToolCardData["id"]) => void;
 }) {
   const state = availabilityState(tool.availability);
@@ -27,6 +30,11 @@ export function ToolRow({
       <span className="min-w-0">
         <span className="block truncate text-[15px] font-semibold">{tool.name}</span>
         <span className="mt-0.5 block truncate text-[13px] text-muted">{meta}</span>
+        {askedRange ? (
+          <span className="mt-0.5 block truncate text-[13px] font-semibold text-loan">
+            You asked for {formatDateRange(askedRange.startDate, askedRange.endDate)}
+          </span>
+        ) : null}
       </span>
       <StatusPill
         state={tool.availability.state}

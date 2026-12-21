@@ -30,7 +30,11 @@ import type { DataModel } from "./dataModel.js";
 type Env = {
   readonly CONVEX_CLOUD_URL: string;
   readonly CONVEX_SITE_URL: string;
+  readonly APP_TIMEZONE: string | undefined;
+  readonly APP_URL: string | undefined;
   readonly CLERK_JWT_ISSUER_DOMAIN: string;
+  readonly N8N_TO_CONVEX_SECRET: string | undefined;
+  readonly N8N_TO_CONVEX_SECRET_PREVIOUS: string | undefined;
 };
 
 /**

@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
-import { ArrowDownLeft } from "lucide-react";
-import { EmptyState } from "@/components/shell/EmptyState";
-import { PageHeader } from "@/components/shell/PageHeader";
+import { Suspense } from "react";
+import { BorrowingView } from "@/components/borrowing/BorrowingView";
 
 export const metadata: Metadata = {
   title: "Borrowing",
@@ -9,16 +8,14 @@ export const metadata: Metadata = {
 
 export default function BorrowingPage() {
   return (
-    <>
-      <PageHeader
-        title="Borrowing"
-        subtitle="Requests you've sent and tools you're borrowing."
-      />
-      <EmptyState
-        title="No requests yet"
-        description="When you ask to borrow a tool, it will show up here."
-        icon={<ArrowDownLeft className="size-[22px]" />}
-      />
-    </>
+    <Suspense
+      fallback={
+        <div className="rounded-[20px] bg-surface px-6 py-12 text-center text-muted">
+          Loading requests…
+        </div>
+      }
+    >
+      <BorrowingView />
+    </Suspense>
   );
 }

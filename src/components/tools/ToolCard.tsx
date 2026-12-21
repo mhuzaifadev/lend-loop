@@ -3,6 +3,7 @@
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "../../../convex/_generated/api";
 import { CATEGORY_META, CONDITION_META } from "@/lib/categories";
+import { formatDateRange } from "@/lib/dates";
 import { CategoryTile } from "./CategoryTile";
 import { OwnerAvatar } from "./OwnerAvatar";
 import { availabilityState, StatusPill } from "./StatusPill";
@@ -12,9 +13,11 @@ export type ToolCardData = FunctionReturnType<typeof api.tools.list>["page"][num
 
 export function ToolCard({
   tool,
+  askedRange,
   onOpen,
 }: {
   tool: ToolCardData;
+  askedRange?: { startDate: string; endDate: string };
   onOpen: (toolId: ToolCardData["id"]) => void;
 }) {
   const state = availabilityState(tool.availability);
@@ -40,6 +43,11 @@ export function ToolCard({
           {CATEGORY_META[tool.category].label},{" "}
           {CONDITION_META[tool.condition].label.toLowerCase()} condition
         </div>
+        {askedRange ? (
+          <div className="mt-2 text-[13px] font-semibold text-loan">
+            You asked for {formatDateRange(askedRange.startDate, askedRange.endDate)}
+          </div>
+        ) : null}
       </div>
       <div className="mt-auto flex min-w-0 items-center gap-2 border-t border-line-2 pt-3.5 text-[13.5px]">
         {tool.owner.isMe ? (

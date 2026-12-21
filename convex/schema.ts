@@ -125,7 +125,9 @@ export default defineSchema({
   webhookNonces: defineTable({
     requestId: v.string(),
     receivedAt: v.number(),
-  }).index("by_requestId", ["requestId"]),
+  })
+    .index("by_requestId", ["requestId"])
+    .index("by_receivedAt", ["receivedAt"]),
 
   auditLog: defineTable({
     actorId: v.optional(v.id("users")),

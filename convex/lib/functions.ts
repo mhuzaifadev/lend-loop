@@ -4,6 +4,7 @@ import {
 } from "convex-helpers/server/customFunctions";
 import {
   action,
+  httpAction,
   internalAction,
   internalMutation,
   internalQuery,
@@ -12,7 +13,7 @@ import {
 } from "../_generated/server";
 import { requireAdmin, requireUser } from "./auth";
 
-export { action, internalAction, internalMutation, internalQuery };
+export { action, httpAction, internalAction, internalMutation, internalQuery };
 
 export const publicQuery = query;
 

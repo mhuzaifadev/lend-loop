@@ -1,8 +1,10 @@
 "use client";
 
+import { useQuery } from "convex/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useMe } from "@/hooks/useStoreUser";
+import { api } from "../../../convex/_generated/api";
+import { useMe, useStoreUserReady } from "@/hooks/useStoreUser";
 import { cn } from "@/lib/utils";
 
 const NAV = [
@@ -29,6 +31,9 @@ function isActive(pathname: string, href: string): boolean {
 export function PillNav() {
   const pathname = usePathname();
   const me = useMe();
+  const isReady = useStoreUserReady();
+  const counts = useQuery(api.loans.counts, isReady ? {} : "skip");
+  const pending = counts?.incomingPending ?? 0;
   const items =
     me?.role === "admin" ? [...NAV, { href: "/admin", label: "Admin" }] : NAV;
 
@@ -45,11 +50,21 @@ export function PillNav() {
             href={item.href}
             aria-current={current ? "page" : undefined}
             className={cn(
-              "flex h-10 items-center rounded-full px-4 text-sm font-[550] text-ink-2 hover:bg-sunken hover:text-ink min-[744px]:max-[1179px]:px-3.5",
+              "flex h-10 items-center gap-1.5 rounded-full px-4 text-sm font-[550] text-ink-2 hover:bg-sunken hover:text-ink min-[744px]:max-[1179px]:px-3.5",
               current && "bg-ink text-white hover:bg-ink hover:text-white",
             )}
           >
             {item.label}
+            {item.href === "/lending" && pending > 0 ? (
+              <span
+                className={cn(
+                  "grid min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-semibold",
+                  current ? "bg-lime text-ink" : "bg-lime text-ink",
+                )}
+              >
+                {pending}
+              </span>
+            ) : null}
           </Link>
         );
       })}

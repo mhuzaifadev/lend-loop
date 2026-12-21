@@ -14,7 +14,6 @@ import {
 } from "./lib/dto";
 import { publicQuery, userMutation, userQuery } from "./lib/functions";
 import { isToolOwner } from "./lib/permissions";
-import { assertTransition } from "./lib/loanState";
 import {
   categoryValidator,
   conditionValidator,
@@ -23,6 +22,7 @@ import {
   TOOL_NAME_MAX,
   TOOL_NAME_MIN,
 } from "./lib/validators";
+import { cancelRequestedLoansForTool } from "./loans";
 
 const PUBLIC_LIST_LIMIT = 60;
 const PUBLIC_CATEGORY_SCAN = 200;
@@ -31,7 +31,6 @@ const SEARCH_MAX = 60;
 const OWNER_LISTING_SCAN = 80;
 const OPEN_LOAN_SCAN = 100;
 const APPROVED_RANGE_SCAN = 50;
-const PENDING_REQUEST_LIMIT = 100;
 const ACTIVE_COUNT_SCAN = 500;
 
 const listAvailabilityValidator = v.union(
@@ -164,30 +163,6 @@ async function approvedLoanForTool(
       q.eq("toolId", toolId).eq("status", "approved"),
     )
     .first();
-}
-
-async function cancelRequestedLoans(
-  ctx: MutationCtx,
-  toolId: Id<"tools">,
-  cancelledBy: "owner" | "admin",
-  now: number,
-): Promise<void> {
-  const pending = await ctx.db
-    .query("loans")
-    .withIndex("by_tool_status", (q) =>
-      q.eq("toolId", toolId).eq("status", "requested"),
-    )
-    .take(PENDING_REQUEST_LIMIT);
-
-  for (const loan of pending) {
-    assertTransition(loan.status, "cancel");
-    await ctx.db.patch("loans", loan._id, {
-      status: "cancelled",
-      cancelledBy,
-      cancelledAt: now,
-      updatedAt: now,
-    });
-  }
 }
 
 function canSeeRemovedTool(user: Doc<"users">, tool: Doc<"tools">): boolean {
@@ -407,7 +382,7 @@ export const mine = userQuery({
         .withIndex("by_tool_status", (q) =>
           q.eq("toolId", tool._id).eq("status", "requested"),
         )
-        .take(PENDING_REQUEST_LIMIT);
+        .take(100);
       result.push({
         ...card,
         pendingCount: pending.length,
@@ -500,7 +475,7 @@ export const remove = userMutation({
     }
 
     const now = Date.now();
-    await cancelRequestedLoans(ctx, tool._id, "owner", now);
+    await cancelRequestedLoansForTool(ctx, tool._id, "owner", now);
 
     const anyLoan = await firstLoanForTool(ctx, tool._id);
     if (!anyLoan) {

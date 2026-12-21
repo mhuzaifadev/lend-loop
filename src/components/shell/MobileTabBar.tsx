@@ -1,5 +1,6 @@
 "use client";
 
+import { useQuery } from "convex/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -9,6 +10,8 @@ import {
   Plus,
   Search,
 } from "lucide-react";
+import { api } from "../../../convex/_generated/api";
+import { useStoreUserReady } from "@/hooks/useStoreUser";
 import { cn } from "@/lib/utils";
 
 const TABS = [
@@ -34,6 +37,9 @@ function isActive(pathname: string, href: string): boolean {
 
 export function MobileTabBar() {
   const pathname = usePathname();
+  const isReady = useStoreUserReady();
+  const counts = useQuery(api.loans.counts, isReady ? {} : "skip");
+  const pending = counts?.incomingPending ?? 0;
 
   return (
     <nav
@@ -53,7 +59,12 @@ export function MobileTabBar() {
         </span>
       </Link>
       {TABS.slice(2).map((tab) => (
-        <TabLink key={tab.href} {...tab} current={isActive(pathname, tab.href)} />
+        <TabLink
+          key={tab.href}
+          {...tab}
+          current={isActive(pathname, tab.href)}
+          badge={tab.href === "/lending" ? pending : 0}
+        />
       ))}
     </nav>
   );
@@ -64,22 +75,31 @@ function TabLink({
   label,
   icon: Icon,
   current,
+  badge = 0,
 }: {
   href: string;
   label: string;
   icon: typeof House;
   current: boolean;
+  badge?: number;
 }) {
   return (
     <Link
       href={href}
       aria-current={current ? "page" : undefined}
       className={cn(
-        "flex min-h-12 flex-col items-center justify-center gap-[3px] py-1 text-[11px] font-semibold text-muted",
+        "relative flex min-h-12 flex-col items-center justify-center gap-[3px] py-1 text-[11px] font-semibold text-muted",
         current && "text-ink",
       )}
     >
-      <Icon className="size-[22px]" strokeWidth={current ? 2.2 : 1.8} />
+      <span className="relative">
+        <Icon className="size-[22px]" strokeWidth={current ? 2.2 : 1.8} />
+        {badge > 0 ? (
+          <span className="absolute -top-1.5 -right-2.5 grid min-w-4 place-items-center rounded-full bg-lime px-1 text-[10px] font-semibold text-ink">
+            {badge}
+          </span>
+        ) : null}
+      </span>
       {label}
     </Link>
   );

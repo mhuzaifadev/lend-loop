@@ -105,11 +105,25 @@ export const auditActionValidator = v.union(
   v.literal("user.trusted_unset"),
   v.literal("role.changed"),
 );
+export type AuditAction =
+  | "tool.removed_by_admin"
+  | "user.trusted_set"
+  | "user.trusted_unset"
+  | "role.changed";
 
 export const auditTargetTypeValidator = v.union(
   v.literal("tool"),
   v.literal("user"),
 );
+export type AuditTargetType = "tool" | "user";
+
+export const adminLoanFilterValidator = v.union(
+  v.literal("requested"),
+  v.literal("approved"),
+  v.literal("overdue"),
+  v.literal("closed"),
+);
+export type AdminLoanFilter = "requested" | "approved" | "overdue" | "closed";
 
 export const TOOL_NAME_MIN = 3;
 export const TOOL_NAME_MAX = 60;
@@ -117,6 +131,8 @@ export const TOOL_DESCRIPTION_MAX = 280;
 export const LOAN_NOTE_MAX = 280;
 export const HANDOFF_NOTE_MAX = 200;
 export const DECLINE_REASON_MAX = 200;
+export const ADMIN_REASON_MAX = 200;
+export const ADMIN_SEARCH_MAX = 60;
 export const OUTBOX_LAST_ERROR_MAX = 300;
 export const AUTOMATION_MESSAGE_MAX = 500;
 export const MAX_LOAN_DAYS = 14;

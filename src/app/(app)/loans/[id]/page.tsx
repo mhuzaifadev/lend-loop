@@ -1,19 +1,30 @@
 import type { Metadata } from "next";
-import { EmptyState } from "@/components/shell/EmptyState";
-import { PageHeader } from "@/components/shell/PageHeader";
+import { Suspense } from "react";
+import { LoanView } from "@/components/loans/LoanView";
 
 export const metadata: Metadata = {
   title: "Loan",
 };
 
-export default function LoanPage() {
+async function LoanBody({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  return <LoanView loanId={id} />;
+}
+
+export default function LoanPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
   return (
-    <>
-      <PageHeader title="Loan" subtitle="Progress, pickup details and activity." />
-      <EmptyState
-        title="No loan to show"
-        description="Loan progress and activity will show up here."
-      />
-    </>
+    <Suspense
+      fallback={
+        <div className="rounded-[20px] bg-surface px-6 py-12 text-center text-muted">
+          Loading loan…
+        </div>
+      }
+    >
+      <LoanBody params={params} />
+    </Suspense>
   );
 }

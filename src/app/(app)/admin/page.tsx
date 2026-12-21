@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import { EmptyState } from "@/components/shell/EmptyState";
-import { PageHeader } from "@/components/shell/PageHeader";
+import { Suspense } from "react";
+import { AdminView } from "@/components/admin/AdminView";
 
 export const metadata: Metadata = {
   title: "Admin",
@@ -8,12 +8,14 @@ export const metadata: Metadata = {
 
 export default function AdminPage() {
   return (
-    <>
-      <PageHeader title="Admin" subtitle="Loans, listings, lenders and automation." />
-      <EmptyState
-        title="Nothing to review yet"
-        description="Loans, listings, lenders and automation will show up here."
-      />
-    </>
+    <Suspense
+      fallback={
+        <div className="rounded-[20px] bg-surface px-6 py-12 text-center text-muted">
+          Loading admin…
+        </div>
+      }
+    >
+      <AdminView />
+    </Suspense>
   );
 }
