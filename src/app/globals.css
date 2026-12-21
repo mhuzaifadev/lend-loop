@@ -1,0 +1,156 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-canvas: #f2f2f4;
+  --color-surface: #ffffff;
+  --color-sunken: #f6f6f8;
+  --color-ink: #0b0b0c;
+  --color-ink-2: #3f3f46;
+  --color-muted: #71717a;
+  --color-faint: #a1a1aa;
+  --color-line: #e7e7eb;
+  --color-line-2: #efeff2;
+  --color-lime: #c9f04b;
+  --color-lime-soft: #eef9c8;
+  --color-blue: #2d55ff;
+  --color-ok: #0a6b3b;
+  --color-ok-bg: #cff5de;
+  --color-wait: #7a4e00;
+  --color-wait-bg: #ffe7a3;
+  --color-loan: #2340c8;
+  --color-loan-bg: #dce4ff;
+  --color-bad: #b3261e;
+  --color-bad-bg: #ffd9d6;
+  --color-done: #52525b;
+  --color-done-bg: #eeeef1;
+
+  --color-background: var(--canvas);
+  --color-foreground: var(--ink);
+  --font-sans: var(--font-geist-sans);
+  --font-heading: var(--font-geist-sans);
+  --color-sidebar-ring: var(--blue);
+  --color-sidebar-border: var(--line);
+  --color-sidebar-accent-foreground: var(--ink);
+  --color-sidebar-accent: var(--sunken);
+  --color-sidebar-primary-foreground: #ffffff;
+  --color-sidebar-primary: var(--ink);
+  --color-sidebar-foreground: var(--ink);
+  --color-sidebar: var(--surface);
+  --color-chart-5: var(--ink);
+  --color-chart-4: var(--ink-2);
+  --color-chart-3: var(--muted);
+  --color-chart-2: var(--faint);
+  --color-chart-1: var(--line);
+  --color-ring: var(--blue);
+  --color-input: var(--line);
+  --color-border: var(--line);
+  --color-destructive: var(--bad);
+  --color-accent-foreground: var(--ink);
+  --color-accent: var(--sunken);
+  --color-muted-foreground: var(--muted);
+  --color-secondary-foreground: var(--ink);
+  --color-secondary: var(--sunken);
+  --color-primary-foreground: #ffffff;
+  --color-primary: var(--ink);
+  --color-popover-foreground: var(--ink);
+  --color-popover: var(--surface);
+  --color-card-foreground: var(--ink);
+  --color-card: var(--surface);
+  --radius-sm: 10px;
+  --radius-md: 12px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+  --radius-2xl: 24px;
+  --radius-3xl: 28px;
+  --radius-4xl: 32px;
+  --breakpoint-tablet: 744px;
+  --breakpoint-desktop: 1180px;
+}
+
+:root {
+  --canvas: #f2f2f4;
+  --surface: #ffffff;
+  --sunken: #f6f6f8;
+  --ink: #0b0b0c;
+  --ink-2: #3f3f46;
+  --muted: #71717a;
+  --faint: #a1a1aa;
+  --line: #e7e7eb;
+  --line-2: #efeff2;
+  --lime: #c9f04b;
+  --lime-soft: #eef9c8;
+  --blue: #2d55ff;
+  --ok: #0a6b3b;
+  --ok-bg: #cff5de;
+  --wait: #7a4e00;
+  --wait-bg: #ffe7a3;
+  --loan: #2340c8;
+  --loan-bg: #dce4ff;
+  --bad: #b3261e;
+  --bad-bg: #ffd9d6;
+  --done: #52525b;
+  --done-bg: #eeeef1;
+  --background: var(--canvas);
+  --foreground: var(--ink);
+  --card: var(--surface);
+  --card-foreground: var(--ink);
+  --popover: var(--surface);
+  --popover-foreground: var(--ink);
+  --primary: var(--ink);
+  --primary-foreground: #ffffff;
+  --secondary: var(--sunken);
+  --secondary-foreground: var(--ink);
+  --muted-foreground: var(--muted);
+  --accent: var(--sunken);
+  --accent-foreground: var(--ink);
+  --destructive: var(--bad);
+  --border: var(--line);
+  --input: var(--line);
+  --ring: var(--blue);
+  --radius: 14px;
+  --sidebar: var(--surface);
+  --sidebar-foreground: var(--ink);
+  --sidebar-primary: var(--ink);
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: var(--sunken);
+  --sidebar-accent-foreground: var(--ink);
+  --sidebar-border: var(--line);
+  --sidebar-ring: var(--blue);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  html {
+    @apply font-sans;
+  }
+
+  body {
+    @apply bg-canvas text-ink antialiased;
+    font-size: 15px;
+    line-height: 1.5;
+    letter-spacing: -0.005em;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--blue);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-property: opacity, color, background-color, border-color !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "aud": "n8n:loan-events",
+  "requestId": "0b6f1a52-6c1e-4f43-9d0e-2a8c1b7e5f10",
+  "sentAt": 1766300000000,
+  "eventId": "a4c2e9d1-3b7f-4e18-8f2a-9c6d0e1b2a33",
+  "eventType": "loan.approved",
+  "recipient": { "firstName": "Sara", "email": "sara@example.com" },
+  "otherParty": { "firstName": "Ali" },
+  "tool": { "name": "Cordless drill" },
+  "loan": { "id": "k17abc123", "startDate": "2026-12-24", "endDate": "2026-12-27" },
+  "links": { "loan": "http://localhost:3000/loans/k17abc123" },
+  "extra": { "handoffNote": "Garage side door, after 6pm" }
+}

@@ -1,0 +1,23 @@
+{
+  "request": {
+    "v": 1,
+    "aud": "convex:overdue-loans",
+    "requestId": "5e1d7c20-1f8a-4c55-b0a2-7d9e3f4a6b81",
+    "sentAt": 1766296800000,
+    "asOfDate": "2026-12-21",
+    "runId": "4931"
+  },
+  "response": {
+    "items": [
+      {
+        "reminderKey": "k19def456:2026-12-21",
+        "borrower": { "firstName": "Bilal", "email": "bilal@example.com" },
+        "tool": { "name": "Camping stove" },
+        "dueDate": "2026-12-19",
+        "daysOverdue": 2,
+        "links": { "loan": "http://localhost:3000/loans/k19def456" }
+      }
+    ],
+    "hasMore": false
+  }
+}

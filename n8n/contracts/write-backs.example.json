@@ -1,0 +1,32 @@
+{
+  "notificationStatus": {
+    "v": 1,
+    "aud": "convex:notification-status",
+    "requestId": "9a7b3c11-2d4e-4f60-8a1b-0c2d3e4f5a6b",
+    "sentAt": 1766300004000,
+    "eventId": "a4c2e9d1-3b7f-4e18-8f2a-9c6d0e1b2a33",
+    "status": "notified",
+    "channel": "email"
+  },
+  "reminderResult": {
+    "v": 1,
+    "aud": "convex:reminders",
+    "requestId": "c3d4e5f6-0718-4a29-9b3c-4d5e6f708192",
+    "sentAt": 1766296805000,
+    "reminderKey": "k19def456:2026-12-21",
+    "status": "sent",
+    "runId": "4931"
+  },
+  "workflowError": {
+    "v": 1,
+    "aud": "convex:workflow-errors",
+    "requestId": "e5f60718-293a-4b4c-8d5e-6f708192a3b4",
+    "sentAt": 1766296900000,
+    "errorKey": "wf2:4931",
+    "workflowName": "LendLoop WF2 Overdue reminders",
+    "executionId": "4931",
+    "nodeName": "Send Email",
+    "message": "2 of 5 reminders failed: connect ECONNREFUSED mailpit:1025",
+    "executionUrl": "http://localhost:5678/workflow/wf2/executions/4931"
+  }
+}
