@@ -1,8 +1,8 @@
-# Dedicated LendLoop n8n on lenaar-digital.
+# Dedicated LendLoop n8n on your-server.
 # Lives in /opt/lendloop-n8n on the server. Does not share the existing
 # n8n.lenaardigital.com stack on 127.0.0.1:5678.
 # Usage: docker compose -f docker-compose.server.yml --env-file .env up -d
-# Mailpit UI: ssh -L 8025:127.0.0.1:8025 lenaar-digital  then  http://127.0.0.1:8025
+# Mailpit UI: ssh -L 8025:127.0.0.1:8025 your-server  then  http://127.0.0.1:8025
 # Mailpit SMTP is internal only: host "mailpit", port 1025, no host port.
 
 name: lendloop-n8n
