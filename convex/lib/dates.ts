@@ -1,7 +1,7 @@
 import { TZDate } from "@date-fns/tz";
 import { ISO_DATE_PATTERN, MAX_LOAN_DAYS } from "./validators";
 
-export const DEFAULT_APP_TIMEZONE = "Asia/Karachi";
+export const DEFAULT_APP_TIMEZONE = "America/Chicago";
 
 export function today(timeZone: string, nowMs: number): string {
   const zoned = new TZDate(nowMs, timeZone);

@@ -1,0 +1,683 @@
+{
+  "updatedAt": "2026-12-21T21:30:01.879Z",
+  "createdAt": "2026-12-21T21:30:01.879Z",
+  "name": "LendLoop WF2 Overdue reminders",
+  "description": null,
+  "isArchived": false,
+  "nodes": [
+    {
+      "id": "wf2-schedule",
+      "name": "Every day at 09:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        -80
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 9,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "wf2-manual",
+      "name": "Run reminders now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        80
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "wf2-lease",
+      "name": "Build the overdue request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const crypto = require(\"crypto\");\nconst parts = new Intl.DateTimeFormat(\"en-CA\", {\n  timeZone: \"America/Chicago\",\n  year: \"numeric\",\n  month: \"2-digit\",\n  day: \"2-digit\",\n}).formatToParts(new Date());\nconst get = (type) => parts.find((part) => part.type === type).value;\nconst body = {\n  v: 1,\n  aud: \"convex:overdue-loans\",\n  requestId: crypto.randomUUID(),\n  sentAt: Date.now(),\n  asOfDate: `${get(\"year\")}-${get(\"month\")}-${get(\"day\")}`,\n  runId: String($execution.id),\n};\nreturn [{ json: { bodyString: JSON.stringify(body), requestId: body.requestId } }];"
+      }
+    },
+    {
+      "id": "wf2-hmac-lease",
+      "name": "Sign the overdue request",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "binaryData": false,
+        "dataPropertyName": "sig",
+        "encoding": "hex",
+        "value": "={{ $json.bodyString }}"
+      },
+      "credentials": {
+        "crypto": {
+          "id": "i6erKn8ajwXWs9jU",
+          "name": "LendLoop Outbound HMAC"
+        }
+      }
+    },
+    {
+      "id": "wf2-lease-http",
+      "name": "Ask Convex for overdue loans",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.LENDLOOP_CONVEX_SITE_URL }}/n8n/overdue-loans",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "X-LendLoop-Signature",
+              "value": "=v1={{ $json.sig }}"
+            },
+            {
+              "name": "X-LendLoop-Request-Id",
+              "value": "={{ $json.requestId }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.bodyString }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 10000
+    },
+    {
+      "id": "wf2-empty",
+      "name": "Nothing is overdue",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        960,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "empty",
+              "leftValue": "={{ $json.items.length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "wf2-noop",
+      "name": "Nothing overdue today",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1200,
+        120
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "wf2-split",
+      "name": "Take each reminder",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        1200,
+        -80
+      ],
+      "parameters": {
+        "fieldToSplitOut": "items"
+      }
+    },
+    {
+      "id": "wf2-loop",
+      "name": "Remind in batches of 10",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1440,
+        -80
+      ],
+      "parameters": {
+        "batchSize": 10
+      }
+    },
+    {
+      "id": "wf2-copy",
+      "name": "Write the reminder",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        -80
+      ],
+      "parameters": {
+        "jsCode": "function escapeHtml(value) {\n  return String(value ?? \"\").replace(/[&<>\"']/g, (char) => ({\n    \"&\": \"&amp;\",\n    \"<\": \"&lt;\",\n    \">\": \"&gt;\",\n    '\"': \"&quot;\",\n    \"'\": \"&#39;\",\n  }[char]));\n}\nfunction prettyDate(iso) {\n  const [year, month, day] = String(iso).split(\"-\").map(Number);\n  if (!year || !month || !day) return String(iso ?? \"\");\n  return new Intl.DateTimeFormat(\"en-US\", {\n    month: \"short\",\n    day: \"numeric\",\n    timeZone: \"UTC\",\n  }).format(new Date(Date.UTC(year, month - 1, day)));\n}\nfunction stripEmails(value) {\n  return String(value ?? \"\")\n    .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}/g, \"[email]\")\n    .slice(0, 500);\n}\nconst item = $json;\nconst due = prettyDate(item.dueDate);\nconst days = Number(item.daysOverdue);\nconst dayWord = days === 1 ? \"day\" : \"days\";\nconst subject = `Reminder: the ${item.tool.name} was due back on ${due}`;\nconst text = `Hi ${item.borrower.firstName},\\n\\nThe ${item.tool.name} was due back on ${due} (${days} ${dayWord} ago). Please return it to its owner, or open LendLoop if you need to sort something out: ${item.links.loan}\\n`;\nconst html = `<p>Hi ${escapeHtml(item.borrower.firstName)},</p><p>The ${escapeHtml(item.tool.name)} was due back on ${due} (${days} ${dayWord} ago). Please return it to its owner, or open LendLoop if you need to sort something out: <a href=\"${escapeHtml(item.links.loan)}\">${escapeHtml(item.links.loan)}</a></p>`;\nreturn [{ json: { ...item, to: item.borrower.email, subject, text, html } }];"
+      }
+    },
+    {
+      "id": "wf2-send",
+      "name": "Send the reminder",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1920,
+        -80
+      ],
+      "parameters": {
+        "fromEmail": "LendLoop <mail@lendloop.example.com>",
+        "toEmail": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "both",
+        "text": "={{ $json.text }}",
+        "html": "={{ $json.html }}",
+        "options": {}
+      },
+      "credentials": {
+        "smtp": {
+          "id": "H784JS89SxiePn0w",
+          "name": "LendLoop SMTP (Mailpit)"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "wf2-result-ok",
+      "name": "Record a sent reminder",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2160,
+        -160
+      ],
+      "parameters": {
+        "jsCode": "const crypto = require(\"crypto\");\nconst source = $(\"Write the reminder\").item.json;\nconst failed = Boolean($input.first().json.error);\nconst message = failed\n  ? String($input.first().json.error?.message || $input.first().json.message || \"reminder email failed\")\n      .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}/g, \"[email]\")\n      .slice(0, 300)\n  : undefined;\nconst body = {\n  v: 1,\n  aud: \"convex:reminders\",\n  requestId: crypto.randomUUID(),\n  sentAt: Date.now(),\n  reminderKey: source.reminderKey,\n  status: message ? \"failed\" : \"sent\",\n  runId: String($execution.id),\n};\nif (message) body.error = message;\nreturn [{ json: { bodyString: JSON.stringify(body), requestId: body.requestId, failed: Boolean(message) } }];"
+      }
+    },
+    {
+      "id": "wf2-result-fail",
+      "name": "Record a failed reminder",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2160,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const crypto = require(\"crypto\");\nconst source = $(\"Write the reminder\").item.json;\nconst failed = Boolean($input.first().json.error);\nconst message = failed\n  ? String($input.first().json.error?.message || $input.first().json.message || \"reminder email failed\")\n      .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}/g, \"[email]\")\n      .slice(0, 300)\n  : undefined;\nconst body = {\n  v: 1,\n  aud: \"convex:reminders\",\n  requestId: crypto.randomUUID(),\n  sentAt: Date.now(),\n  reminderKey: source.reminderKey,\n  status: message ? \"failed\" : \"sent\",\n  runId: String($execution.id),\n};\nif (message) body.error = message;\nreturn [{ json: { bodyString: JSON.stringify(body), requestId: body.requestId, failed: Boolean(message) } }];"
+      }
+    },
+    {
+      "id": "wf2-hmac-ok",
+      "name": "Sign the sent reminder",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        2400,
+        -160
+      ],
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "binaryData": false,
+        "dataPropertyName": "sig",
+        "encoding": "hex",
+        "value": "={{ $json.bodyString }}"
+      },
+      "credentials": {
+        "crypto": {
+          "id": "i6erKn8ajwXWs9jU",
+          "name": "LendLoop Outbound HMAC"
+        }
+      }
+    },
+    {
+      "id": "wf2-hmac-fail",
+      "name": "Sign the failed reminder",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        2400,
+        0
+      ],
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "binaryData": false,
+        "dataPropertyName": "sig",
+        "encoding": "hex",
+        "value": "={{ $json.bodyString }}"
+      },
+      "credentials": {
+        "crypto": {
+          "id": "i6erKn8ajwXWs9jU",
+          "name": "LendLoop Outbound HMAC"
+        }
+      }
+    },
+    {
+      "id": "wf2-http-ok",
+      "name": "Send the sent reminder result",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2640,
+        -160
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.LENDLOOP_CONVEX_SITE_URL }}/n8n/reminders",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "X-LendLoop-Signature",
+              "value": "=v1={{ $json.sig }}"
+            },
+            {
+              "name": "X-LendLoop-Request-Id",
+              "value": "={{ $json.requestId }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.bodyString }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 3000
+    },
+    {
+      "id": "wf2-http-fail",
+      "name": "Send the failed reminder result",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2640,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.LENDLOOP_CONVEX_SITE_URL }}/n8n/reminders",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "X-LendLoop-Signature",
+              "value": "=v1={{ $json.sig }}"
+            },
+            {
+              "name": "X-LendLoop-Request-Id",
+              "value": "={{ $json.requestId }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.bodyString }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 3000
+    },
+    {
+      "id": "wf2-summary",
+      "name": "Count reminder results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        160
+      ],
+      "parameters": {
+        "jsCode": "function rows(name) {\n  try { return $(name).all(); } catch { return []; }\n}\nconst signed = rows(\"Sign the sent reminder\").concat(rows(\"Sign the failed reminder\"));\nconst failed = signed.filter((item) => {\n  try { return JSON.parse(item.json.bodyString).status === \"failed\"; } catch { return false; }\n}).length;\nreturn [{ json: { sent: signed.length - failed, failed } }];"
+      }
+    },
+    {
+      "id": "wf2-any-fail",
+      "name": "Any reminder failed",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1920,
+        160
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "failed",
+              "leftValue": "={{ $json.failed }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "wf2-stop",
+      "name": "Stop because reminders failed",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        2160,
+        240
+      ],
+      "parameters": {
+        "errorMessage": "={{ $json.failed + \" of \" + ($json.sent + $json.failed) + \" reminders failed\" }}"
+      }
+    }
+  ],
+  "connections": {
+    "Every day at 09:00": {
+      "main": [
+        [
+          {
+            "node": "Build the overdue request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run reminders now": {
+      "main": [
+        [
+          {
+            "node": "Build the overdue request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build the overdue request": {
+      "main": [
+        [
+          {
+            "node": "Sign the overdue request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign the overdue request": {
+      "main": [
+        [
+          {
+            "node": "Ask Convex for overdue loans",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask Convex for overdue loans": {
+      "main": [
+        [
+          {
+            "node": "Nothing is overdue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Nothing is overdue": {
+      "main": [
+        [
+          {
+            "node": "Nothing overdue today",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Take each reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Take each reminder": {
+      "main": [
+        [
+          {
+            "node": "Remind in batches of 10",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remind in batches of 10": {
+      "main": [
+        [
+          {
+            "node": "Count reminder results",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write the reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write the reminder": {
+      "main": [
+        [
+          {
+            "node": "Send the reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send the reminder": {
+      "main": [
+        [
+          {
+            "node": "Record a sent reminder",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Record a failed reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record a sent reminder": {
+      "main": [
+        [
+          {
+            "node": "Sign the sent reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record a failed reminder": {
+      "main": [
+        [
+          {
+            "node": "Sign the failed reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign the sent reminder": {
+      "main": [
+        [
+          {
+            "node": "Send the sent reminder result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign the failed reminder": {
+      "main": [
+        [
+          {
+            "node": "Send the failed reminder result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send the sent reminder result": {
+      "main": [
+        [
+          {
+            "node": "Remind in batches of 10",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send the failed reminder result": {
+      "main": [
+        [
+          {
+            "node": "Remind in batches of 10",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Count reminder results": {
+      "main": [
+        [
+          {
+            "node": "Any reminder failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any reminder failed": {
+      "main": [
+        [
+          {
+            "node": "Stop because reminders failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Chicago",
+    "callerPolicy": "workflowsFromSameOwner",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "errorWorkflow": "z2iTW4eLBfpThUt1"
+  },
+  "nodeGroups": [],
+  "activeVersionId": "d9af6992-8827-4eae-aacb-b07979ebfef5",
+  "versionCounter": 1,
+  "triggerCount": 1,
+  "sourceWorkflowId": null,
+  "versionMetadata": {
+    "name": null,
+    "description": null
+  }
+}

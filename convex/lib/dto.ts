@@ -1,5 +1,10 @@
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
+import {
+  buildLoanActivity,
+  type ActivityItem,
+  type AutomationState,
+} from "./automation";
 import { compareIsoDates, daysBetween } from "./dates";
 import {
   auditActionValidator,
@@ -38,19 +43,30 @@ export type ToolCardDTO = {
   myOpenRequest?: { loanId: Id<"loans">; status: "requested" | "approved" };
 };
 
-export type ActivityItemDTO = {
-  at: number;
-  kind:
-    | "requested"
-    | "approved"
-    | "declined"
-    | "cancelled"
-    | "returned"
-    | "notification"
-    | "reminder";
-  label: string;
-  tone: "neutral" | "success" | "warning" | "danger";
-};
+export type ActivityItemDTO = ActivityItem;
+
+const automationStateValidator = v.union(
+  v.literal("queued"),
+  v.literal("retrying"),
+  v.literal("sent"),
+  v.literal("failed"),
+  v.literal("unconfirmed"),
+);
+
+export const automationLogKindValidator = v.union(
+  v.literal("errors"),
+  v.literal("outbox_failed"),
+  v.literal("reminders"),
+  v.literal("recent_emails"),
+  v.literal("recent_reminders"),
+);
+
+export type AutomationLogKind =
+  | "errors"
+  | "outbox_failed"
+  | "reminders"
+  | "recent_emails"
+  | "recent_reminders";
 
 export type LoanDTO = {
   id: Id<"loans">;
@@ -178,6 +194,8 @@ const activityItemDtoValidator = v.object({
     v.literal("warning"),
     v.literal("danger"),
   ),
+  state: v.optional(automationStateValidator),
+  hint: v.optional(v.string()),
 });
 
 export const loanDtoValidator = v.object({
@@ -285,6 +303,27 @@ export type AdminCountsDTO = {
   listings: number;
   listingsRemoved: number;
   requestsWaiting: number;
+  openIssues: number;
+};
+
+export type AutomationLogDTO = {
+  id: string;
+  kind: "error" | "email" | "reminder";
+  title: string;
+  detail: string;
+  nextStep: string;
+  at: number;
+  tone: ActivityItem["tone"];
+  retryable: boolean;
+  stale: boolean;
+  outboxId?: Id<"notificationOutbox">;
+  errorId?: Id<"automationErrors">;
+  loanId?: Id<"loans">;
+  executionUrl?: string;
+  technicalDetail?: string;
+  resolvedAt?: number;
+  toolName?: string;
+  state?: AutomationState;
 };
 
 export const adminToolDtoValidator = v.object({
@@ -336,6 +375,32 @@ export const adminCountsDtoValidator = v.object({
   listings: v.number(),
   listingsRemoved: v.number(),
   requestsWaiting: v.number(),
+  openIssues: v.number(),
+});
+
+export const automationLogDtoValidator = v.object({
+  id: v.string(),
+  kind: v.union(v.literal("error"), v.literal("email"), v.literal("reminder")),
+  title: v.string(),
+  detail: v.string(),
+  nextStep: v.string(),
+  at: v.number(),
+  tone: v.union(
+    v.literal("neutral"),
+    v.literal("success"),
+    v.literal("warning"),
+    v.literal("danger"),
+  ),
+  retryable: v.boolean(),
+  stale: v.boolean(),
+  outboxId: v.optional(v.id("notificationOutbox")),
+  errorId: v.optional(v.id("automationErrors")),
+  loanId: v.optional(v.id("loans")),
+  executionUrl: v.optional(v.string()),
+  technicalDetail: v.optional(v.string()),
+  resolvedAt: v.optional(v.number()),
+  toolName: v.optional(v.string()),
+  state: v.optional(automationStateValidator),
 });
 
 export function toAdminToolDto(
@@ -424,127 +489,6 @@ export function loanDisplayState(
   }
 }
 
-function loanEventActivity(loan: Doc<"loans">): ActivityItemDTO[] {
-  const items: ActivityItemDTO[] = [
-    {
-      at: loan.createdAt,
-      kind: "requested",
-      label: "Request sent",
-      tone: "neutral",
-    },
-  ];
-  if (loan.status === "approved" || loan.status === "returned") {
-    if (loan.decidedAt) {
-      items.push({
-        at: loan.decidedAt,
-        kind: "approved",
-        label: "Approved",
-        tone: "success",
-      });
-    }
-  }
-  if (loan.status === "declined" && loan.decidedAt) {
-    items.push({
-      at: loan.decidedAt,
-      kind: "declined",
-      label: "Declined",
-      tone: "danger",
-    });
-  }
-  if (loan.status === "cancelled" && loan.cancelledAt) {
-    items.push({
-      at: loan.cancelledAt,
-      kind: "cancelled",
-      label: "Cancelled",
-      tone: "warning",
-    });
-  }
-  if (loan.status === "returned" && loan.returnedAt) {
-    items.push({
-      at: loan.returnedAt,
-      kind: "returned",
-      label: "Returned",
-      tone: "success",
-    });
-  }
-  return items;
-}
-
-function outboxActivity(row: Doc<"notificationOutbox">): ActivityItemDTO {
-  switch (row.status) {
-    case "pending":
-    case "sending":
-      return {
-        at: row.updatedAt,
-        kind: "notification",
-        label: "Email queued",
-        tone: "neutral",
-      };
-    case "accepted":
-      return {
-        at: row.updatedAt,
-        kind: "notification",
-        label: "Email accepted",
-        tone: "success",
-      };
-    case "notified":
-      return {
-        at: row.updatedAt,
-        kind: "notification",
-        label: "Email sent",
-        tone: "success",
-      };
-    case "failed":
-      return {
-        at: row.updatedAt,
-        kind: "notification",
-        label: "Email failed",
-        tone: "danger",
-      };
-    default: {
-      const exhaustive: never = row.status;
-      return exhaustive;
-    }
-  }
-}
-
-function reminderActivity(row: Doc<"reminders">): ActivityItemDTO {
-  switch (row.status) {
-    case "sending":
-      return {
-        at: row.updatedAt,
-        kind: "reminder",
-        label: "Reminder sending",
-        tone: "warning",
-      };
-    case "sent":
-      return {
-        at: row.sentAt ?? row.updatedAt,
-        kind: "reminder",
-        label: "Reminder sent",
-        tone: "success",
-      };
-    case "failed":
-      return {
-        at: row.updatedAt,
-        kind: "reminder",
-        label: "Reminder failed, retrying tomorrow",
-        tone: "danger",
-      };
-    case "unknown":
-      return {
-        at: row.updatedAt,
-        kind: "reminder",
-        label: "Reminder status unknown",
-        tone: "warning",
-      };
-    default: {
-      const exhaustive: never = row.status;
-      return exhaustive;
-    }
-  }
-}
-
 export function toLoanDto(args: {
   loan: Doc<"loans">;
   owner: Doc<"users">;
@@ -554,16 +498,19 @@ export function toLoanDto(args: {
   todayIso: string;
   outbox: Doc<"notificationOutbox">[];
   reminders: Doc<"reminders">[];
+  nowMs?: number;
 }): LoanDTO {
   const showHandoff =
     Boolean(args.loan.handoffNote) &&
     (args.loan.status === "approved" || args.loan.status === "returned");
 
-  const activity = [
-    ...loanEventActivity(args.loan),
-    ...args.outbox.map(outboxActivity),
-    ...args.reminders.map(reminderActivity),
-  ].sort((a, b) => a.at - b.at);
+  const activity = buildLoanActivity({
+    loan: args.loan,
+    outbox: args.outbox,
+    reminders: args.reminders,
+    viewerRole: args.viewerRole,
+    nowMs: args.nowMs ?? Date.now(),
+  });
 
   return {
     id: args.loan._id,

@@ -106,8 +106,18 @@ export function AdminView() {
         <KpiCard
           href="/admin?tab=automation"
           label="Automation"
-          value="OK"
-          foot="All runs healthy"
+          value={
+            counts === undefined
+              ? "…"
+              : counts.openIssues > 0
+                ? counts.openIssues
+                : "OK"
+          }
+          foot={
+            counts?.openIssues
+              ? `${counts.openIssues === 1 ? "1 open issue" : `${counts.openIssues} open issues`}`
+              : "All runs healthy"
+          }
           icon={<Zap className="size-[18px]" />}
         />
       </div>

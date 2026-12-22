@@ -16,7 +16,7 @@ Stack: Next.js 16 (App Router), Clerk, Convex, n8n, TypeScript, Tailwind v4 + sh
 - [Architecture](#architecture)
 - [Security and data minimization](#security-and-data-minimization)
 - [n8n workflows](#n8n-workflows)
-- [Testing](#testing)
+- [How to run the tests](#how-to-run-the-tests)
 - [Running in production](#running-in-production)
 - [Planning docs](#planning-docs)
 
@@ -31,7 +31,7 @@ cp .env.example .env.local                 # fill Clerk keys
 npx convex dev                             # creates dev deployment, writes NEXT_PUBLIC_CONVEX_URL
 npx convex env set CLERK_JWT_ISSUER_DOMAIN https://<your-app>.clerk.accounts.dev
 npx convex env set APP_URL http://localhost:3000
-npx convex env set APP_TIMEZONE Asia/Karachi
+npx convex env set APP_TIMEZONE America/Chicago
 npx convex env set CONVEX_TO_N8N_SECRET <openssl rand -hex 32>
 npx convex env set N8N_TO_CONVEX_SECRET <openssl rand -hex 32>
 npm run dev                                # http://localhost:3000
@@ -61,7 +61,7 @@ npx convex run seed:demo
 | `CLERK_SECRET_KEY` | `.env.local` | **yes** | Clerk server (`src/proxy.ts`) |
 | `CLERK_JWT_ISSUER_DOMAIN` | Convex env | no | Validates Clerk JWTs |
 | `APP_URL` | Convex env | no | Links in emails |
-| `APP_TIMEZONE` | Convex env | no | Defines "today" for loans |
+| `APP_TIMEZONE` | Convex env | no | `America/Chicago`. Defines "today" for loans. WF2 runs at 09:00 in this zone. |
 | `LENDLOOP_N8N_HOOK_URL` | Convex env | no | Base URL of n8n (tunnel locally). Distinct from n8n's own `N8N_WEBHOOK_URL`. |
 | `CONVEX_TO_N8N_SECRET` | Convex env + n8n credential | **yes** | Signs Convex to n8n calls |
 | `N8N_TO_CONVEX_SECRET` | Convex env + n8n credential | **yes** | Verifies n8n to Convex calls |
@@ -85,7 +85,7 @@ Browser (Next.js) ──Clerk JWT──▶ Convex queries/mutations (RBAC enforc
                                                                             │
 Convex HTTP /n8n/* ◀──────── HMAC-signed status, reminders, errors ─────────┘
         ▲
-        └── n8n WF2 (daily 09:00): lease overdue loans ▶ email each borrower ▶ write back
+        └── n8n WF2 (daily 09:00 America/Chicago): lease overdue loans ▶ email each borrower ▶ write back
             n8n WF3: error handler for WF1/WF2 ▶ ops email + Convex automationErrors
 ```
 
@@ -116,17 +116,22 @@ Convex owns every rule and record. n8n only delivers messages and runs the sched
 | File | Trigger | Does |
 |---|---|---|
 | `n8n/workflows/wf1-loan-notifications.json` | Webhook | Verify, dedupe, email the right person, report status |
-| `n8n/workflows/wf2-overdue-reminders.json` | Daily 09:00 + manual | Lease overdue loans, email borrowers, write back |
+| `n8n/workflows/wf2-overdue-reminders.json` | Daily 09:00 America/Chicago + manual | Lease overdue loans, email borrowers, write back |
 | `n8n/workflows/wf3-error-handler.json` | Error Trigger | Ops email + record in Convex |
 
 Setup: [n8n/README.md](n8n/README.md).
 
-## Testing
+## How to run the tests
+
 ```bash
-npm test          # vitest + convex-test: RBAC matrix, state machine, HMAC, idempotency, payload snapshots
+pnpm test
+pnpm lint
+pnpm typecheck
+pnpm build
 node scripts/check-workflow-secrets.mjs
 ```
-Manual checklist and demo script: [docs/09-testing-and-demo.md](docs/09-testing-and-demo.md).
+
+`pnpm test` runs the Vitest suite: the RBAC matrix, the loan state machine, HMAC checks, reminder and outbox idempotency, and exact DTO fields. The workflow check only reads the exported n8n JSON. None of these commands need a Clerk key, a Convex deployment, or an HMAC secret. Manual checks and the demo script are in [docs/09-testing-and-demo.md](docs/09-testing-and-demo.md).
 
 ## Running in production
 See [docs/10-production-notes.md](docs/10-production-notes.md): n8n queue mode behind HTTPS, transactional email with idempotency keys, secrets manager with rotation, rate limiting, data retention and account deletion, multi-neighborhood tenancy.

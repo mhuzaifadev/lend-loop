@@ -1,7 +1,8 @@
 # LendLoop local automation stack: n8n (Postgres-backed) + task runners + Mailpit
 # Usage:  cp infra/.env.example infra/.env  &&  docker compose -f infra/docker-compose.yml up -d
 # n8n:     http://localhost:5678
-# Mailpit: http://localhost:8025   (SMTP for n8n: host "mailpit", port 1025, no auth, no TLS)
+# Mailpit UI: http://127.0.0.1:8025 only. SMTP stays on the compose network
+# (host "mailpit", port 1025, no auth, no TLS). SMTP is not published on the host.
 # Does not include n8n Assistant sandbox, SearXNG, or Traefik.
 
 name: lendloop
@@ -44,8 +45,9 @@ services:
       N8N_PROTOCOL: http
       # n8n's own public webhook base (tunnel URL while developing). Distinct from Convex LENDLOOP_N8N_HOOK_URL.
       N8N_WEBHOOK_URL: ${N8N_PUBLIC_URL:-http://localhost:5678/}
-      GENERIC_TIMEZONE: ${APP_TIMEZONE:-Asia/Karachi}
-      TZ: ${APP_TIMEZONE:-Asia/Karachi}
+      APP_TIMEZONE: ${APP_TIMEZONE:-America/Chicago}
+      GENERIC_TIMEZONE: ${APP_TIMEZONE:-America/Chicago}
+      TZ: ${APP_TIMEZONE:-America/Chicago}
       # Security posture
       N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: "true"
       N8N_DIAGNOSTICS_ENABLED: "false"
@@ -89,8 +91,8 @@ services:
     image: axllent/mailpit:latest
     restart: unless-stopped
     ports:
-      - "8025:8025"   # web UI
-      - "1025:1025"   # SMTP
+      # Web UI only, loopback. SMTP 1025 is reachable as mailpit:1025 on this network.
+      - "127.0.0.1:8025:8025"
     environment:
       MP_MAX_MESSAGES: 500
 

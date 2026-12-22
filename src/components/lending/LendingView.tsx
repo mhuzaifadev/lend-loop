@@ -12,7 +12,6 @@ import {
   Plus,
   Trash2,
   TriangleAlert,
-  Zap,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -20,6 +19,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
+import { AutomationChip } from "@/components/loans/AutomationChip";
 import { LoanDialogs, type LoanDialogKind } from "@/components/loans/LoanDialogs";
 import { LoanStatusPill } from "@/components/loans/LoanStatusPill";
 import { ConfirmDialog } from "@/components/shell/ConfirmDialog";
@@ -42,6 +42,7 @@ import {
 import {
   canMarkReturned,
   daysLabel,
+  latestAutomation,
   overlapWarning,
   type LoanCard,
 } from "@/lib/loan-ui";
@@ -321,9 +322,7 @@ export function LendingView() {
         ) : (
           <div className="overflow-hidden rounded-[20px] bg-surface min-[744px]:rounded-3xl">
             {lent.map((loan) => {
-              const reminder = [...loan.activity]
-                .reverse()
-                .find((item) => item.kind === "reminder");
+              const automation = latestAutomation(loan);
               return (
                 <div
                   key={loan.id}
@@ -339,12 +338,7 @@ export function LendingView() {
                   </Link>
                   <div className="col-span-2 flex flex-wrap items-center gap-2 min-[744px]:col-span-1">
                     <LoanStatusPill displayState={loan.displayState} />
-                    {reminder ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-sunken px-2 py-1 text-[12px] font-semibold text-muted">
-                        <Zap className="size-3" strokeWidth={2.2} />
-                        Reminder {formatAskedAt(reminder.at)}
-                      </span>
-                    ) : null}
+                    {automation ? <AutomationChip item={automation} /> : null}
                   </div>
                   <div className="col-span-2 min-[744px]:col-span-1">
                     {canMarkReturned(loan, today) ? (

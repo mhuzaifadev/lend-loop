@@ -9,19 +9,28 @@ import {
   today,
 } from "./lib/dates";
 import {
+  notificationActivity,
+  notificationStillApplies,
+  reminderActivity,
+} from "./lib/automation";
+import {
   adminAuditDtoValidator,
   adminCountsDtoValidator,
   adminLenderDtoValidator,
   adminLoanDtoValidator,
   adminToolDtoValidator,
+  automationLogDtoValidator,
+  automationLogKindValidator,
   loanDisplayState,
   toAdminToolDto,
   type AdminAuditDTO,
   type AdminLenderDTO,
   type AdminLoanDTO,
   type AdminToolDTO,
+  type AutomationLogDTO,
 } from "./lib/dto";
 import { adminMutation, adminQuery, internalMutation } from "./lib/functions";
+import { requeueFailedOutbox } from "./notifications";
 import {
   ADMIN_REASON_MAX,
   ADMIN_SEARCH_MAX,
@@ -37,6 +46,7 @@ const TOOL_SCAN = 500;
 const LOAN_SCAN = 500;
 const OWNER_LOAN_SCAN = 100;
 const REMINDER_SCAN = 20;
+const OPEN_ISSUE_SCAN = 200;
 
 function appToday(): string {
   const timeZone = env.APP_TIMEZONE?.trim() || DEFAULT_APP_TIMEZONE;
@@ -97,12 +107,15 @@ async function lastReminderAt(
   const reminders = await ctx.db
     .query("reminders")
     .withIndex("by_loan", (q) => q.eq("loanId", loanId))
+    .order("desc")
     .take(REMINDER_SCAN);
   let latest: number | undefined;
   for (const reminder of reminders) {
-    const at = reminder.sentAt ?? reminder.updatedAt;
-    if (latest === undefined || at > latest) {
-      latest = at;
+    if (reminder.status !== "sent" || reminder.sentAt === undefined) {
+      continue;
+    }
+    if (latest === undefined || reminder.sentAt > latest) {
+      latest = reminder.sentAt;
     }
   }
   return latest;
@@ -171,6 +184,26 @@ async function auditTargetLabel(
       }
       const user = await ctx.db.get("users", userId);
       return user?.displayName ?? "Neighbor";
+    }
+    case "notification": {
+      const outboxId = ctx.db.normalizeId("notificationOutbox", row.targetId);
+      if (!outboxId) {
+        return "Email";
+      }
+      const outbox = await ctx.db.get("notificationOutbox", outboxId);
+      if (!outbox) {
+        return "Email";
+      }
+      const loan = await ctx.db.get("loans", outbox.loanId);
+      return loan?.toolName ?? "Email";
+    }
+    case "automation_error": {
+      const errorId = ctx.db.normalizeId("automationErrors", row.targetId);
+      if (!errorId) {
+        return "Automation error";
+      }
+      const error = await ctx.db.get("automationErrors", errorId);
+      return error?.workflowName ?? "Automation error";
     }
     default: {
       const exhaustive: never = row.targetType;
@@ -435,12 +468,25 @@ export const counts = adminQuery({
       }
     }
 
+    const recentErrors = await ctx.db
+      .query("automationErrors")
+      .withIndex("by_created")
+      .order("desc")
+      .take(OPEN_ISSUE_SCAN);
+    let openIssues = 0;
+    for (const error of recentErrors) {
+      if (error.resolvedAt === undefined) {
+        openIssues += 1;
+      }
+    }
+
     return {
       activeLoans,
       overdue,
       listings,
       listingsRemoved,
       requestsWaiting,
+      openIssues,
     };
   },
 });
@@ -526,5 +572,270 @@ export const removeTool = adminMutation({
       createdAt: now,
     });
     return null;
+  },
+});
+
+function safeExecutionUrl(url: string | undefined): string | undefined {
+  if (!url) {
+    return undefined;
+  }
+  if (url.startsWith("https://") || url.startsWith("http://")) {
+    return url;
+  }
+  return undefined;
+}
+
+async function loanSummary(
+  ctx: QueryCtx,
+  loanId: Id<"loans">,
+): Promise<{ toolName: string; detail: string; loan: Doc<"loans"> | null }> {
+  const loan = await ctx.db.get("loans", loanId);
+  if (!loan) {
+    return { toolName: "Loan", detail: "That loan is no longer here.", loan: null };
+  }
+  const owner = await ctx.db.get("users", loan.ownerId);
+  const borrower = await ctx.db.get("users", loan.borrowerId);
+  const ownerName = owner?.displayName ?? "Neighbor";
+  const borrowerName = borrower?.displayName ?? "Neighbor";
+  return {
+    toolName: loan.toolName,
+    detail: `${loan.toolName}. ${ownerName} to ${borrowerName}`,
+    loan,
+  };
+}
+
+async function errorForOutbox(
+  ctx: QueryCtx,
+  eventId: string,
+): Promise<Doc<"automationErrors"> | null> {
+  return await ctx.db
+    .query("automationErrors")
+    .withIndex("by_key", (q) => q.eq("errorKey", `outbox:${eventId}`))
+    .unique();
+}
+
+function emailLogRow(
+  row: Doc<"notificationOutbox">,
+  summary: { toolName: string; detail: string; loan: Doc<"loans"> | null },
+  error: Doc<"automationErrors"> | null,
+  now: number,
+): AutomationLogDTO {
+  const activity = notificationActivity(row, "admin", now);
+  const stale = summary.loan
+    ? !notificationStillApplies(summary.loan.status, row.eventType)
+    : true;
+  const failed = row.status === "failed";
+  return {
+    id: row._id,
+    kind: "email",
+    title: activity.label,
+    detail: summary.detail,
+    nextStep:
+      failed && stale
+        ? "No longer needed. Mark it handled."
+        : (activity.hint ?? "Nothing to do."),
+    at: activity.at,
+    tone: activity.tone,
+    retryable: failed && !stale,
+    stale: failed && stale,
+    outboxId: row._id,
+    loanId: row.loanId,
+    toolName: summary.toolName,
+    ...(activity.state ? { state: activity.state } : {}),
+    ...(error ? { errorId: error._id } : {}),
+    ...(error?.resolvedAt !== undefined ? { resolvedAt: error.resolvedAt } : {}),
+    ...(row.lastError ? { technicalDetail: row.lastError } : {}),
+  };
+}
+
+async function reminderLogRow(
+  ctx: QueryCtx,
+  row: Doc<"reminders">,
+): Promise<AutomationLogDTO> {
+  const activity = reminderActivity(row);
+  const summary = await loanSummary(ctx, row.loanId);
+  const error = await ctx.db
+    .query("automationErrors")
+    .withIndex("by_key", (q) => q.eq("errorKey", `reminder:${row.reminderKey}`))
+    .unique();
+  const executionUrl = safeExecutionUrl(error?.executionUrl);
+  return {
+    id: row._id,
+    kind: "reminder",
+    title: activity.label,
+    detail: summary.detail,
+    nextStep: activity.hint ?? "Nothing to do.",
+    at: activity.at,
+    tone: activity.tone,
+    retryable: false,
+    stale: false,
+    loanId: row.loanId,
+    toolName: summary.toolName,
+    ...(activity.state ? { state: activity.state } : {}),
+    ...(error ? { errorId: error._id } : {}),
+    ...(error?.resolvedAt !== undefined ? { resolvedAt: error.resolvedAt } : {}),
+    ...(executionUrl ? { executionUrl } : {}),
+    ...(row.lastError ? { technicalDetail: row.lastError } : {}),
+  };
+}
+
+export const automationLog = adminQuery({
+  args: {
+    kind: automationLogKindValidator,
+    paginationOpts: paginationOptsValidator,
+  },
+  returns: paginationResultValidator(automationLogDtoValidator),
+  handler: async (ctx, args) => {
+    const paginationOpts = clampPageSize(args.paginationOpts);
+    const now = Date.now();
+
+    switch (args.kind) {
+      case "errors": {
+        const pageResult = await ctx.db
+          .query("automationErrors")
+          .withIndex("by_created")
+          .order("desc")
+          .paginate(paginationOpts);
+        const page: AutomationLogDTO[] = pageResult.page.map((row) => {
+          const executionUrl = safeExecutionUrl(row.executionUrl);
+          const resolved = row.resolvedAt !== undefined;
+          return {
+            id: row._id,
+            kind: "error",
+            title: row.nodeName
+              ? `${row.workflowName} failed at ${row.nodeName}`
+              : `${row.workflowName} failed`,
+            detail: resolved ? "Handled." : "A workflow run failed.",
+            nextStep: resolved
+              ? "Nothing to do."
+              : "Open the run in n8n, or mark it handled once you've fixed it.",
+            at: row.createdAt,
+            tone: resolved ? "neutral" : "danger",
+            retryable: false,
+            stale: false,
+            errorId: row._id,
+            technicalDetail: row.message,
+            ...(executionUrl ? { executionUrl } : {}),
+            ...(resolved ? { resolvedAt: row.resolvedAt } : {}),
+          };
+        });
+        return { ...pageResult, page };
+      }
+      case "outbox_failed": {
+        const pageResult = await ctx.db
+          .query("notificationOutbox")
+          .withIndex("by_status_next", (q) => q.eq("status", "failed"))
+          .order("desc")
+          .paginate(paginationOpts);
+        const page: AutomationLogDTO[] = [];
+        for (const row of pageResult.page) {
+          page.push(
+            emailLogRow(
+              row,
+              await loanSummary(ctx, row.loanId),
+              await errorForOutbox(ctx, row.eventId),
+              now,
+            ),
+          );
+        }
+        return { ...pageResult, page };
+      }
+      case "reminders": {
+        const pageResult = await ctx.db
+          .query("reminders")
+          .withIndex("by_status", (q) => q.eq("status", "unknown"))
+          .order("desc")
+          .paginate(paginationOpts);
+        const page: AutomationLogDTO[] = [];
+        for (const row of pageResult.page) {
+          page.push(await reminderLogRow(ctx, row));
+        }
+        return { ...pageResult, page };
+      }
+      case "recent_emails": {
+        const pageResult = await ctx.db
+          .query("notificationOutbox")
+          .order("desc")
+          .paginate(paginationOpts);
+        const page: AutomationLogDTO[] = [];
+        for (const row of pageResult.page) {
+          page.push(
+            emailLogRow(
+              row,
+              await loanSummary(ctx, row.loanId),
+              await errorForOutbox(ctx, row.eventId),
+              now,
+            ),
+          );
+        }
+        return { ...pageResult, page };
+      }
+      case "recent_reminders": {
+        const pageResult = await ctx.db
+          .query("reminders")
+          .order("desc")
+          .paginate(paginationOpts);
+        const page: AutomationLogDTO[] = [];
+        for (const row of pageResult.page) {
+          page.push(await reminderLogRow(ctx, row));
+        }
+        return { ...pageResult, page };
+      }
+      default: {
+        const exhaustive: never = args.kind;
+        return exhaustive;
+      }
+    }
+  },
+});
+
+export const resolveAutomationError = adminMutation({
+  args: {
+    errorId: v.id("automationErrors"),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const row = await ctx.db.get("automationErrors", args.errorId);
+    if (!row) {
+      throw appError("NOT_FOUND");
+    }
+    if (row.resolvedAt !== undefined) {
+      return null;
+    }
+    const now = Date.now();
+    await ctx.db.patch("automationErrors", row._id, { resolvedAt: now });
+    await ctx.db.insert("auditLog", {
+      actor: "user",
+      actorId: ctx.user._id,
+      action: "automation.error_resolved",
+      targetType: "automation_error",
+      targetId: row._id,
+      createdAt: now,
+    });
+    return null;
+  },
+});
+
+export const retryNotification = adminMutation({
+  args: {
+    outboxId: v.id("notificationOutbox"),
+  },
+  returns: v.object({
+    retried: v.boolean(),
+  }),
+  handler: async (ctx, args) => {
+    const result = await requeueFailedOutbox(ctx, args.outboxId);
+    if (!result.retried) {
+      return { retried: false };
+    }
+    await ctx.db.insert("auditLog", {
+      actor: "user",
+      actorId: ctx.user._id,
+      action: "notification.retried",
+      targetType: "notification",
+      targetId: args.outboxId,
+      createdAt: Date.now(),
+    });
+    return { retried: true };
   },
 });

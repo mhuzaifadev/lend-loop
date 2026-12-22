@@ -3,6 +3,13 @@ import { internal } from "./_generated/api";
 
 const crons = cronJobs();
 
+crons.interval(
+  "sweep notification outbox",
+  { minutes: 5 },
+  internal.notifications.sweepOutbox,
+  {},
+);
+
 crons.hourly(
   "expire stale reminder leases",
   { minuteUTC: 17 },

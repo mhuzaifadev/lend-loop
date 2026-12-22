@@ -1,11 +1,12 @@
 "use client";
 
 import { useQuery } from "convex/react";
-import { ArrowDownLeft, RotateCcw, Search } from "lucide-react";
+import { ArrowDownLeft, Search } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { api } from "../../../convex/_generated/api";
+import { AutomationChip } from "@/components/loans/AutomationChip";
 import { LoanDialogs, type LoanDialogKind } from "@/components/loans/LoanDialogs";
 import { LoanStatusPill } from "@/components/loans/LoanStatusPill";
 import { EmptyState } from "@/components/shell/EmptyState";
@@ -17,7 +18,7 @@ import { firstNameOf, formatDateRange } from "@/lib/dates";
 import {
   borrowingLine,
   canCancelLoan,
-  retryingEmail,
+  latestAutomation,
   type LoanCard,
 } from "@/lib/loan-ui";
 
@@ -111,7 +112,9 @@ export function BorrowingView() {
         />
       ) : (
         <div className="overflow-hidden rounded-[20px] bg-surface min-[744px]:rounded-3xl">
-          {list.map((loan) => (
+          {list.map((loan) => {
+            const automation = latestAutomation(loan);
+            return (
             <div
               key={loan.id}
               className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 border-t border-line-2 px-3.5 py-3 first:border-t-0 min-[744px]:grid-cols-[auto_minmax(0,1fr)_auto_auto]"
@@ -131,12 +134,7 @@ export function BorrowingView() {
               </Link>
               <div className="col-span-2 flex flex-wrap items-center gap-2 min-[744px]:col-span-1">
                 <LoanStatusPill displayState={loan.displayState} />
-                {retryingEmail(loan) ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-wait-bg px-2 py-1 text-[12px] font-semibold text-wait">
-                    <RotateCcw className="size-3" strokeWidth={2.2} />
-                    Retrying email
-                  </span>
-                ) : null}
+                {automation ? <AutomationChip item={automation} /> : null}
               </div>
               <div className="col-span-2 flex gap-2 min-[744px]:col-span-1">
                 {canCancelLoan(loan) ? (
@@ -159,7 +157,8 @@ export function BorrowingView() {
                 </Link>
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
 

@@ -104,18 +104,24 @@ export const auditActionValidator = v.union(
   v.literal("user.trusted_set"),
   v.literal("user.trusted_unset"),
   v.literal("role.changed"),
+  v.literal("automation.error_resolved"),
+  v.literal("notification.retried"),
 );
 export type AuditAction =
   | "tool.removed_by_admin"
   | "user.trusted_set"
   | "user.trusted_unset"
-  | "role.changed";
+  | "role.changed"
+  | "automation.error_resolved"
+  | "notification.retried";
 
 export const auditTargetTypeValidator = v.union(
   v.literal("tool"),
   v.literal("user"),
+  v.literal("automation_error"),
+  v.literal("notification"),
 );
-export type AuditTargetType = "tool" | "user";
+export type AuditTargetType = "tool" | "user" | "automation_error" | "notification";
 
 export const adminLoanFilterValidator = v.union(
   v.literal("requested"),

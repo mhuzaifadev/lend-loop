@@ -54,6 +54,10 @@ export function auditActionLabel(
       return "Removed Trusted Lender";
     case "role.changed":
       return "Changed role";
+    case "automation.error_resolved":
+      return "Marked an automation error handled";
+    case "notification.retried":
+      return "Retried an email";
     default: {
       const exhaustive: never = action;
       return exhaustive;

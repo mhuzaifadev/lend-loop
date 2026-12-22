@@ -89,7 +89,38 @@ async function setupBoard() {
 
 describe("admin RBAC", () => {
   it("rejects every admin function from a non-admin with FORBIDDEN", async () => {
-    const { asSara, toolId, saraId } = await setupBoard();
+    const { t, asSara, toolId, saraId } = await setupBoard();
+    const ids = await t.run(async (ctx) => {
+      const loanId = await ctx.db.insert("loans", {
+        toolId,
+        ownerId: saraId,
+        borrowerId: saraId,
+        toolName: "Cordless drill",
+        startDate: "2026-12-24",
+        endDate: "2026-12-24",
+        status: "requested",
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      });
+      const outboxId = await ctx.db.insert("notificationOutbox", {
+        eventId: "event-forbidden",
+        loanId,
+        eventType: "loan.requested",
+        recipientRole: "owner",
+        status: "failed",
+        attempts: 1,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      });
+      const errorId = await ctx.db.insert("automationErrors", {
+        errorKey: "wf:1",
+        workflowName: "LendLoop WF1 Loan notifications",
+        executionId: "1",
+        message: "Email failed",
+        createdAt: Date.now(),
+      });
+      return { outboxId, errorId };
+    });
 
     await expectCode(
       asSara.query(api.admin.listTools, { paginationOpts: page }),
@@ -116,6 +147,25 @@ describe("admin RBAC", () => {
       asSara.mutation(api.admin.setTrustedLender, {
         userId: saraId,
         trusted: true,
+      }),
+      "FORBIDDEN",
+    );
+    await expectCode(
+      asSara.query(api.admin.automationLog, {
+        kind: "errors",
+        paginationOpts: page,
+      }),
+      "FORBIDDEN",
+    );
+    await expectCode(
+      asSara.mutation(api.admin.resolveAutomationError, {
+        errorId: ids.errorId,
+      }),
+      "FORBIDDEN",
+    );
+    await expectCode(
+      asSara.mutation(api.admin.retryNotification, {
+        outboxId: ids.outboxId,
       }),
       "FORBIDDEN",
     );

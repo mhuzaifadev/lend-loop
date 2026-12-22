@@ -17,6 +17,8 @@ export { action, httpAction, internalAction, internalMutation, internalQuery };
 
 export const publicQuery = query;
 
+export const publicMutation = mutation;
+
 export const userQuery = customQuery(query, {
   args: {},
   input: async (ctx) => ({ ctx: { user: await requireUser(ctx) }, args: {} }),

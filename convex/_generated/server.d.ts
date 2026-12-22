@@ -33,8 +33,12 @@ type Env = {
   readonly APP_TIMEZONE: string | undefined;
   readonly APP_URL: string | undefined;
   readonly CLERK_JWT_ISSUER_DOMAIN: string;
+  readonly CONVEX_TO_N8N_SECRET: string | undefined;
+  readonly CONVEX_TO_N8N_SECRET_PREVIOUS: string | undefined;
+  readonly LENDLOOP_N8N_HOOK_URL: string | undefined;
   readonly N8N_TO_CONVEX_SECRET: string | undefined;
   readonly N8N_TO_CONVEX_SECRET_PREVIOUS: string | undefined;
+  readonly OUTBOX_FAST_RETRY: string | undefined;
 };
 
 /**

@@ -1,0 +1,645 @@
+{
+  "updatedAt": "2026-12-21T21:29:55.119Z",
+  "createdAt": "2026-12-21T21:29:55.119Z",
+  "name": "LendLoop WF1 Loan notifications",
+  "description": null,
+  "isArchived": false,
+  "nodes": [
+    {
+      "id": "wf1-webhook",
+      "name": "Receive loan event",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lendloop/loan-events",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "webhookId": "lendloop-loan-events"
+    },
+    {
+      "id": "wf1-hmac-in",
+      "name": "Sign the raw body",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "binaryData": true,
+        "dataPropertyName": "expectedSig",
+        "encoding": "hex",
+        "binaryPropertyName": "data"
+      },
+      "credentials": {
+        "crypto": {
+          "id": "OBpbpWXeaJu24Ejv",
+          "name": "LendLoop Inbound HMAC"
+        }
+      }
+    },
+    {
+      "id": "wf1-verify",
+      "name": "Verify signature",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const crypto = require(\"crypto\");\nconst webhook = $(\"Receive loan event\").first();\nconst signed = $input.first();\nconst header = webhook.json.headers?.[\"x-lendloop-signature\"]\n  ?? webhook.json.headers?.[\"X-LendLoop-Signature\"]\n  ?? \"\";\nconst provided = String(header).startsWith(\"v1=\")\n  ? String(header).slice(3).trim().toLowerCase()\n  : \"\";\nconst expected = String(signed.json.expectedSig ?? \"\").trim().toLowerCase();\nlet valid = false;\nlet reason = \"invalid signature\";\ntry {\n  const left = Buffer.from(provided, \"utf8\");\n  const right = Buffer.from(expected, \"utf8\");\n  valid = left.length > 0 && left.length === right.length && crypto.timingSafeEqual(left, right);\n} catch {\n  valid = false;\n}\nlet event = null;\nif (valid) {\n  const raw = Buffer.from(webhook.binary.data.data, \"base64\").toString(\"utf8\");\n  event = JSON.parse(raw);\n  const skew = Math.abs(Date.now() - Number(event.sentAt));\n  if (event.aud !== \"n8n:loan-events\") {\n    valid = false;\n    reason = \"wrong audience\";\n    event = null;\n  } else if (!Number.isFinite(Number(event.sentAt)) || skew > 300000) {\n    valid = false;\n    reason = \"stale timestamp\";\n    event = null;\n  } else if (typeof event.eventId !== \"string\" || event.eventId.length === 0) {\n    valid = false;\n    reason = \"missing event\";\n    event = null;\n  }\n}\nreturn [{ json: { valid, reason: valid ? null : reason, event } }];"
+      }
+    },
+    {
+      "id": "wf1-if-valid",
+      "name": "Signature is valid",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "valid",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "wf1-reject",
+      "name": "Reject the signature",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        980,
+        180
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ error: \"invalid signature\" }) }}",
+        "options": {
+          "responseCode": 401
+        }
+      }
+    },
+    {
+      "id": "wf1-new",
+      "name": "Event is new",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        980,
+        -40
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "rowNotExists",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "processed_events"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "eventId",
+              "keyValue": "={{ $json.event.eventId }}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "wf1-seen",
+      "name": "Event was already seen",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        980,
+        80
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "rowExists",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "processed_events"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "eventId",
+              "keyValue": "={{ $json.event.eventId }}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "wf1-duplicate",
+      "name": "Mark the replay",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1220,
+        180
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: \"duplicate\" }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "wf1-insert",
+      "name": "Record the event",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1220,
+        -40
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "processed_events"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "eventId": "={{ $json.event.eventId }}",
+            "eventType": "={{ $json.event.eventType }}",
+            "receivedAt": "={{ $now.toISO() }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "wf1-accept",
+      "name": "Accept the event",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1460,
+        -40
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: \"accepted\" }) }}",
+        "options": {
+          "responseCode": 202
+        }
+      }
+    },
+    {
+      "id": "wf1-email-copy",
+      "name": "Write the email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1700,
+        -40
+      ],
+      "parameters": {
+        "jsCode": "function escapeHtml(value) {\n  return String(value ?? \"\").replace(/[&<>\"']/g, (char) => ({\n    \"&\": \"&amp;\",\n    \"<\": \"&lt;\",\n    \">\": \"&gt;\",\n    '\"': \"&quot;\",\n    \"'\": \"&#39;\",\n  }[char]));\n}\nfunction prettyDate(iso) {\n  const [year, month, day] = String(iso).split(\"-\").map(Number);\n  if (!year || !month || !day) return String(iso ?? \"\");\n  return new Intl.DateTimeFormat(\"en-US\", {\n    month: \"short\",\n    day: \"numeric\",\n    timeZone: \"UTC\",\n  }).format(new Date(Date.UTC(year, month - 1, day)));\n}\nfunction stripEmails(value) {\n  return String(value ?? \"\")\n    .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}/g, \"[email]\")\n    .slice(0, 500);\n}\nconst event = $(\"Verify signature\").first().json.event;\nconst who = escapeHtml(event.otherParty.firstName);\nconst tool = escapeHtml(event.tool.name);\nconst recipient = escapeHtml(event.recipient.firstName);\nconst start = prettyDate(event.loan.startDate);\nconst end = prettyDate(event.loan.endDate);\nconst link = escapeHtml(event.links.loan);\nconst note = escapeHtml(event.extra?.handoffNote || \"Open LendLoop for pickup details.\");\nconst copy = {\n  \"loan.requested\": {\n    subject: `${event.otherParty.firstName} wants to borrow your ${event.tool.name}`,\n    text: `Hi ${event.recipient.firstName},\\n\\n${event.otherParty.firstName} would like to borrow your ${event.tool.name} from ${start} to ${end}.\\nThey may have left a note. Open LendLoop to read it and approve or decline: ${event.links.loan}\\n`,\n    html: `<p>Hi ${recipient},</p><p>${who} would like to borrow your ${tool} from ${start} to ${end}.</p><p>They may have left a note. Open LendLoop to read it and approve or decline: <a href=\"${link}\">${link}</a></p>`,\n  },\n  \"loan.approved\": {\n    subject: `${event.otherParty.firstName} approved your request for the ${event.tool.name}`,\n    text: `Hi ${event.recipient.firstName},\\n\\nGood news: you can borrow the ${event.tool.name} from ${start} to ${end}.\\nPickup details from ${event.otherParty.firstName}: ${event.extra?.handoffNote || \"Open LendLoop for pickup details.\"}\\nLoan details: ${event.links.loan}\\n`,\n    html: `<p>Hi ${recipient},</p><p>Good news: you can borrow the ${tool} from ${start} to ${end}.</p><p>Pickup details from ${who}: ${note}</p><p>Loan details: <a href=\"${link}\">${link}</a></p>`,\n  },\n  \"loan.declined\": {\n    subject: `Your request for the ${event.tool.name} wasn't approved`,\n    text: `Hi ${event.recipient.firstName},\\n\\n${event.otherParty.firstName} can't lend the ${event.tool.name} for those dates. Open LendLoop to see if they left a reason or to find something similar: ${event.links.loan}\\n`,\n    html: `<p>Hi ${recipient},</p><p>${who} can't lend the ${tool} for those dates. Open LendLoop to see if they left a reason or to find something similar: <a href=\"${link}\">${link}</a></p>`,\n  },\n  \"loan.cancelled\": {\n    subject: `A request for the ${event.tool.name} was cancelled`,\n    text: `Hi ${event.recipient.firstName},\\n\\nThe request for the ${event.tool.name} (${start} to ${end}) was cancelled. Nothing else to do. ${event.links.loan}\\n`,\n    html: `<p>Hi ${recipient},</p><p>The request for the ${tool} (${start} to ${end}) was cancelled. Nothing else to do. <a href=\"${link}\">${link}</a></p>`,\n  },\n  \"loan.returned\": {\n    subject: `${event.otherParty.firstName} confirmed the ${event.tool.name} is back`,\n    text: `Hi ${event.recipient.firstName},\\n\\nThanks for returning the ${event.tool.name}. This loan is now closed. ${event.links.loan}\\n`,\n    html: `<p>Hi ${recipient},</p><p>Thanks for returning the ${tool}. This loan is now closed. <a href=\"${link}\">${link}</a></p>`,\n  },\n};\nconst chosen = copy[event.eventType];\nif (!chosen) throw new Error(\"Unknown loan event\");\nreturn [{ json: { to: event.recipient.email, ...chosen, eventId: event.eventId } }];"
+      }
+    },
+    {
+      "id": "wf1-send",
+      "name": "Send the email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1940,
+        -40
+      ],
+      "parameters": {
+        "fromEmail": "LendLoop <mail@lendloop.example.com>",
+        "toEmail": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "both",
+        "text": "={{ $json.text }}",
+        "html": "={{ $json.html }}",
+        "options": {}
+      },
+      "credentials": {
+        "smtp": {
+          "id": "H784JS89SxiePn0w",
+          "name": "LendLoop SMTP (Mailpit)"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "wf1-status-ok",
+      "name": "Record a sent email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2180,
+        -120
+      ],
+      "parameters": {
+        "jsCode": "const crypto = require(\"crypto\");\nconst event = $(\"Verify signature\").first().json.event;\nconst raw = undefined;\nconst message = raw\n  ? String(raw).replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}/g, \"[email]\").slice(0, 300)\n  : undefined;\nconst body = {\n  v: 1,\n  aud: \"convex:notification-status\",\n  requestId: crypto.randomUUID(),\n  sentAt: Date.now(),\n  eventId: event.eventId,\n  status: \"notified\",\n  channel: \"email\",\n};\nif (message) body.error = message;\nreturn [{ json: { bodyString: JSON.stringify(body), requestId: body.requestId, status: body.status } }];"
+      }
+    },
+    {
+      "id": "wf1-status-fail",
+      "name": "Record a failed email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2180,
+        80
+      ],
+      "parameters": {
+        "jsCode": "const crypto = require(\"crypto\");\nconst event = $(\"Verify signature\").first().json.event;\nconst raw = $input.first().json.error?.message || $input.first().json.message || \"email failed\";\nconst message = raw\n  ? String(raw).replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}/g, \"[email]\").slice(0, 300)\n  : undefined;\nconst body = {\n  v: 1,\n  aud: \"convex:notification-status\",\n  requestId: crypto.randomUUID(),\n  sentAt: Date.now(),\n  eventId: event.eventId,\n  status: \"failed\",\n  channel: \"email\",\n};\nif (message) body.error = message;\nreturn [{ json: { bodyString: JSON.stringify(body), requestId: body.requestId, status: body.status } }];"
+      }
+    },
+    {
+      "id": "wf1-hmac-ok",
+      "name": "Sign the sent callback",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        -120
+      ],
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "binaryData": false,
+        "dataPropertyName": "sig",
+        "encoding": "hex",
+        "value": "={{ $json.bodyString }}"
+      },
+      "credentials": {
+        "crypto": {
+          "id": "i6erKn8ajwXWs9jU",
+          "name": "LendLoop Outbound HMAC"
+        }
+      }
+    },
+    {
+      "id": "wf1-hmac-fail",
+      "name": "Sign the failed callback",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        80
+      ],
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "binaryData": false,
+        "dataPropertyName": "sig",
+        "encoding": "hex",
+        "value": "={{ $json.bodyString }}"
+      },
+      "credentials": {
+        "crypto": {
+          "id": "i6erKn8ajwXWs9jU",
+          "name": "LendLoop Outbound HMAC"
+        }
+      }
+    },
+    {
+      "id": "wf1-http-ok",
+      "name": "Send the sent status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2660,
+        -120
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.LENDLOOP_CONVEX_SITE_URL }}/n8n/notification-status",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "X-LendLoop-Signature",
+              "value": "=v1={{ $json.sig }}"
+            },
+            {
+              "name": "X-LendLoop-Request-Id",
+              "value": "={{ $json.requestId }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.bodyString }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 3000
+    },
+    {
+      "id": "wf1-http-fail",
+      "name": "Send the failed status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2660,
+        80
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.LENDLOOP_CONVEX_SITE_URL }}/n8n/notification-status",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "X-LendLoop-Signature",
+              "value": "=v1={{ $json.sig }}"
+            },
+            {
+              "name": "X-LendLoop-Request-Id",
+              "value": "={{ $json.requestId }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.bodyString }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 3000
+    },
+    {
+      "id": "wf1-stop",
+      "name": "Stop after a failed email",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        2900,
+        80
+      ],
+      "parameters": {
+        "errorMessage": "The loan email failed after the status callback"
+      }
+    }
+  ],
+  "connections": {
+    "Receive loan event": {
+      "main": [
+        [
+          {
+            "node": "Sign the raw body",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign the raw body": {
+      "main": [
+        [
+          {
+            "node": "Verify signature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify signature": {
+      "main": [
+        [
+          {
+            "node": "Signature is valid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Signature is valid": {
+      "main": [
+        [
+          {
+            "node": "Event is new",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Event was already seen",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject the signature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Event is new": {
+      "main": [
+        [
+          {
+            "node": "Record the event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Event was already seen": {
+      "main": [
+        [
+          {
+            "node": "Mark the replay",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record the event": {
+      "main": [
+        [
+          {
+            "node": "Accept the event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Accept the event": {
+      "main": [
+        [
+          {
+            "node": "Write the email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write the email": {
+      "main": [
+        [
+          {
+            "node": "Send the email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send the email": {
+      "main": [
+        [
+          {
+            "node": "Record a sent email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Record a failed email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record a sent email": {
+      "main": [
+        [
+          {
+            "node": "Sign the sent callback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record a failed email": {
+      "main": [
+        [
+          {
+            "node": "Sign the failed callback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign the sent callback": {
+      "main": [
+        [
+          {
+            "node": "Send the sent status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign the failed callback": {
+      "main": [
+        [
+          {
+            "node": "Send the failed status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send the failed status": {
+      "main": [
+        [
+          {
+            "node": "Stop after a failed email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Chicago",
+    "callerPolicy": "workflowsFromSameOwner",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "errorWorkflow": "z2iTW4eLBfpThUt1"
+  },
+  "nodeGroups": [],
+  "activeVersionId": "6d57cb6f-b632-4123-9e31-054b84d1cc76",
+  "versionCounter": 1,
+  "triggerCount": 1,
+  "sourceWorkflowId": null,
+  "versionMetadata": {
+    "name": null,
+    "description": null
+  }
+}

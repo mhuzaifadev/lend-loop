@@ -156,6 +156,37 @@ describe("inbound HTTP auth", () => {
     expect(await response.text()).toBe("");
   });
 
+  it("accepts a body signed with the previous secret", async () => {
+    process.env.N8N_TO_CONVEX_SECRET_PREVIOUS = "previous-inbound-secret";
+    const t = convexTest(schema, modules);
+    const response = await postSigned(
+      t,
+      "/n8n/overdue-loans",
+      signedPayload("convex:overdue-loans", {
+        asOfDate: todayIso(),
+        runId: "run-previous",
+      }),
+      { secret: "previous-inbound-secret" },
+    );
+    expect(response.status).toBe(200);
+  });
+
+  it("rejects a request with no signature", async () => {
+    const t = convexTest(schema, modules);
+    const response = await t.fetch("/n8n/overdue-loans", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(
+        signedPayload("convex:overdue-loans", {
+          asOfDate: todayIso(),
+          runId: "run-unsigned",
+        }),
+      ),
+    });
+    expect(response.status).toBe(401);
+    expect(await response.text()).toBe("");
+  });
+
   it("returns duplicate for a replayed requestId", async () => {
     const t = convexTest(schema, modules);
     const payload = signedPayload("convex:overdue-loans", {

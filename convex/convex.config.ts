@@ -8,6 +8,10 @@ const app = defineApp({
     APP_URL: v.optional(v.string()),
     N8N_TO_CONVEX_SECRET: v.optional(v.string()),
     N8N_TO_CONVEX_SECRET_PREVIOUS: v.optional(v.string()),
+    CONVEX_TO_N8N_SECRET: v.optional(v.string()),
+    CONVEX_TO_N8N_SECRET_PREVIOUS: v.optional(v.string()),
+    LENDLOOP_N8N_HOOK_URL: v.optional(v.string()),
+    OUTBOX_FAST_RETRY: v.optional(v.string()),
   },
 });
 

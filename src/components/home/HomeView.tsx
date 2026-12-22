@@ -9,12 +9,12 @@ import {
   Inbox,
   MapPin,
   Package,
-  Zap,
 } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { api } from "../../../convex/_generated/api";
 import { AttentionItem } from "@/components/home/AttentionItem";
+import { AutomationChip } from "@/components/loans/AutomationChip";
 import { KpiCard } from "@/components/home/KpiCard";
 import { LoanDialogs, type LoanDialogKind } from "@/components/loans/LoanDialogs";
 import { PageHeader } from "@/components/shell/PageHeader";
@@ -24,7 +24,6 @@ import { useStoreUserReady } from "@/hooks/useStoreUser";
 import {
   addIsoDays,
   firstNameOf,
-  formatAskedAt,
   formatDateRange,
   formatShortDate,
   formatWeekdayDate,
@@ -33,6 +32,7 @@ import {
 } from "@/lib/dates";
 import {
   daysLabel,
+  latestAutomation,
   overlapWarning,
   type LoanCard,
 } from "@/lib/loan-ui";
@@ -208,17 +208,18 @@ export function HomeView() {
                   />
                 );
               })}
-              {attention.overdue.map(({ loan, lastReminderAt }) => (
+              {attention.overdue.map(({ loan }) => {
+                const automation = latestAutomation(loan);
+                return (
                 <AttentionItem
                   key={loan.id}
                   leading={<CategoryTile category={loan.category} />}
                   title={`${loan.toolName} is ${loan.displayState.replace("Overdue ", "")} overdue`}
                   meta={`With ${firstNameOf(loan.borrower.displayName)}, was due ${formatShortDate(loan.endDate)}`}
                   extra={
-                    lastReminderAt ? (
-                      <div className="mt-2 inline-flex items-center gap-1 rounded-full bg-sunken px-2 py-1 text-[12px] font-semibold text-muted">
-                        <Zap className="size-3" strokeWidth={2.2} />
-                        Reminder sent {formatAskedAt(lastReminderAt)}
+                    automation ? (
+                      <div className="mt-2">
+                        <AutomationChip item={automation} />
                       </div>
                     ) : null
                   }
@@ -240,7 +241,8 @@ export function HomeView() {
                     </>
                   }
                 />
-              ))}
+                );
+              })}
               {attention.nextPickup ? (
                 <AttentionItem
                   leading={

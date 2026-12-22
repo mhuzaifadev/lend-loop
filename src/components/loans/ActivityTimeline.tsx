@@ -1,7 +1,7 @@
 import { Mail, RotateCcw, TriangleAlert, User } from "lucide-react";
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "../../../convex/_generated/api";
-import { APP_TIMEZONE, formatShortDate, todayIso } from "@/lib/dates";
+import { APP_TIMEZONE, formatRelativeTime, formatShortDate, todayIso } from "@/lib/dates";
 
 type Activity = NonNullable<
   FunctionReturnType<typeof api.loans.get>
@@ -55,7 +55,12 @@ export function ActivityTimeline({ items }: { items: Activity[] }) {
                   </span>
                 ) : null}
               </div>
-              <div className="text-[13px] text-muted">{formatActivityTime(item.at)}</div>
+              <div className="text-[13px] text-muted">
+                {automatic ? formatRelativeTime(item.at) : formatActivityTime(item.at)}
+              </div>
+              {item.hint ? (
+                <p className="mt-1 text-[13px] text-ink-2">{item.hint}</p>
+              ) : null}
             </div>
           </li>
         );

@@ -2,6 +2,8 @@
 # Lives in /opt/lendloop-n8n on the server. Does not share the existing
 # n8n.lenaardigital.com stack on 127.0.0.1:5678.
 # Usage: docker compose -f docker-compose.server.yml --env-file .env up -d
+# Mailpit UI: ssh -L 8025:127.0.0.1:8025 lenaar-digital  then  http://127.0.0.1:8025
+# Mailpit SMTP is internal only: host "mailpit", port 1025, no host port.
 
 name: lendloop-n8n
 
@@ -41,8 +43,9 @@ services:
       N8N_WEBHOOK_URL: https://n8n.mhuzaifa.com/
       N8N_PROXY_HOPS: "1"
       N8N_SECURE_COOKIE: "true"
-      GENERIC_TIMEZONE: ${APP_TIMEZONE:-Asia/Karachi}
-      TZ: ${APP_TIMEZONE:-Asia/Karachi}
+      APP_TIMEZONE: ${APP_TIMEZONE:-America/Chicago}
+      GENERIC_TIMEZONE: ${APP_TIMEZONE:-America/Chicago}
+      TZ: ${APP_TIMEZONE:-America/Chicago}
       N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: "true"
       N8N_DIAGNOSTICS_ENABLED: "false"
       N8N_PERSONALIZATION_ENABLED: "false"
@@ -72,6 +75,15 @@ services:
       NODE_FUNCTION_ALLOW_BUILTIN: crypto
     volumes:
       - ./n8n-task-runners.json:/etc/n8n-task-runners.json:ro
+
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    ports:
+      # Web UI only, loopback. SMTP 1025 is reachable as mailpit:1025 on this network.
+      - "127.0.0.1:8025:8025"
+    environment:
+      MP_MAX_MESSAGES: 500
 
 volumes:
   pg_data:

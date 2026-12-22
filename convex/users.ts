@@ -1,9 +1,8 @@
 import { v } from "convex/values";
 import type { UserIdentity } from "convex/server";
-import { mutation } from "./_generated/server";
 import { appError } from "./lib/auth";
 import { toEnsureMeDto, toMeDto } from "./lib/dto";
-import { userQuery } from "./lib/functions";
+import { publicMutation, userQuery } from "./lib/functions";
 import { roleValidator } from "./lib/validators";
 
 function displayNameFromIdentity(identity: UserIdentity): string {
@@ -28,7 +27,7 @@ function displayNameFromIdentity(identity: UserIdentity): string {
   return "Neighbor";
 }
 
-export const ensureMe = mutation({
+export const ensureMe = publicMutation({
   args: {},
   returns: v.object({
     id: v.id("users"),

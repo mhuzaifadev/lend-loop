@@ -1,0 +1,183 @@
+{
+  "updatedAt": "2026-12-21T21:29:29.975Z",
+  "createdAt": "2026-12-21T21:29:29.975Z",
+  "name": "LendLoop WF3 Error handler",
+  "description": null,
+  "isArchived": false,
+  "nodes": [
+    {
+      "id": "wf3-trigger",
+      "name": "A workflow failed",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "wf3-normalize",
+      "name": "Describe the failure",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const crypto = require(\"crypto\");\nconst item = $input.first().json;\nconst workflowName = item.workflow?.name || \"Unknown workflow\";\nconst workflowId = item.workflow?.id || \"unknown\";\nconst executionId = String(item.execution?.id ?? \"0\");\nconst nodeName = item.execution?.lastNodeExecuted || \"unknown\";\nconst raw = item.execution?.error?.message || \"Workflow failed\";\nconst message = String(raw)\n  .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}/g, \"[email]\")\n  .slice(0, 500);\nconst executionUrl = item.execution?.url || \"\";\nconst errorKey = workflowId + \":\" + executionId;\nconst body = {\n  v: 1,\n  aud: \"convex:workflow-errors\",\n  requestId: crypto.randomUUID(),\n  sentAt: Date.now(),\n  errorKey,\n  workflowName,\n  executionId,\n  nodeName,\n  message,\n  executionUrl,\n};\nreturn [{\n  json: {\n    workflowName,\n    executionId,\n    nodeName,\n    message,\n    executionUrl,\n    bodyString: JSON.stringify(body),\n    requestId: body.requestId,\n  },\n}];"
+      }
+    },
+    {
+      "id": "wf3-email",
+      "name": "Email the ops alert",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        480,
+        -80
+      ],
+      "parameters": {
+        "fromEmail": "LendLoop <mail@lendloop.example.com>",
+        "toEmail": "={{ $env.LENDLOOP_OPS_EMAIL }}",
+        "subject": "={{ \"[LendLoop] \" + $json.workflowName + \" failed at \" + $json.nodeName }}",
+        "emailFormat": "both",
+        "text": "={{ \"Execution \" + $json.executionId + \": \" + $json.message + \"\\n\" + $json.executionUrl }}",
+        "html": "={{ \"<p>Execution \" + $json.executionId + \": \" + $json.message + \"</p><p>\" + $json.executionUrl + \"</p>\" }}",
+        "options": {}
+      },
+      "credentials": {
+        "smtp": {
+          "id": "H784JS89SxiePn0w",
+          "name": "LendLoop SMTP (Mailpit)"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "wf3-hmac",
+      "name": "Sign the error report",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        480,
+        120
+      ],
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "binaryData": false,
+        "dataPropertyName": "sig",
+        "encoding": "hex",
+        "value": "={{ $json.bodyString }}"
+      },
+      "credentials": {
+        "crypto": {
+          "id": "i6erKn8ajwXWs9jU",
+          "name": "LendLoop Outbound HMAC"
+        }
+      }
+    },
+    {
+      "id": "wf3-http",
+      "name": "Send the error report",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        120
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.LENDLOOP_CONVEX_SITE_URL }}/n8n/workflow-errors",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "X-LendLoop-Signature",
+              "value": "=v1={{ $json.sig }}"
+            },
+            {
+              "name": "X-LendLoop-Request-Id",
+              "value": "={{ $json.requestId }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.bodyString }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 3000
+    }
+  ],
+  "connections": {
+    "A workflow failed": {
+      "main": [
+        [
+          {
+            "node": "Describe the failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Describe the failure": {
+      "main": [
+        [
+          {
+            "node": "Email the ops alert",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Sign the error report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign the error report": {
+      "main": [
+        [
+          {
+            "node": "Send the error report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Chicago",
+    "callerPolicy": "workflowsFromSameOwner",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all"
+  },
+  "nodeGroups": [],
+  "activeVersionId": "3f5d3c4e-9ea4-4a29-8de3-7f565c9ebae6",
+  "versionCounter": 1,
+  "triggerCount": 0,
+  "sourceWorkflowId": null,
+  "versionMetadata": {
+    "name": null,
+    "description": null
+  }
+}

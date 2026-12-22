@@ -90,10 +90,12 @@ export function borrowingLine(loan: LoanCard, today = todayIso()): string {
   }
 }
 
-export function retryingEmail(loan: LoanCard): boolean {
-  return loan.activity.some(
-    (item) =>
-      (item.kind === "notification" || item.kind === "reminder") &&
-      item.tone === "warning",
-  );
+export function latestAutomation(loan: LoanCard): LoanCard["activity"][number] | undefined {
+  for (let index = loan.activity.length - 1; index >= 0; index -= 1) {
+    const item = loan.activity[index];
+    if (item && (item.kind === "notification" || item.kind === "reminder")) {
+      return item;
+    }
+  }
+  return undefined;
 }

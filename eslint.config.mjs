@@ -7,11 +7,7 @@ const eslintConfig = defineConfig([
   ...nextTs,
   {
     files: ["convex/**/*.ts"],
-    ignores: [
-      "convex/_generated/**",
-      "convex/lib/functions.ts",
-      "convex/users.ts",
-    ],
+    ignores: ["convex/_generated/**", "convex/lib/functions.ts"],
     rules: {
       "no-restricted-imports": [
         "error",
@@ -21,7 +17,7 @@ const eslintConfig = defineConfig([
               group: ["**/_generated/server"],
               importNames: ["query", "mutation"],
               message:
-                "Import query/mutation builders from convex/lib/functions.ts. Only users.ensureMe may use the raw mutation.",
+                "Import query and mutation builders from convex/lib/functions.ts.",
             },
           ],
         },

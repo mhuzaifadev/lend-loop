@@ -120,7 +120,8 @@ export default defineSchema({
     createdAt: v.number(),
   })
     .index("by_key", ["errorKey"])
-    .index("by_created", ["createdAt"]),
+    .index("by_created", ["createdAt"])
+    .index("by_resolved", ["resolvedAt"]),
 
   webhookNonces: defineTable({
     requestId: v.string(),

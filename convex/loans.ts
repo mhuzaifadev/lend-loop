@@ -124,10 +124,12 @@ async function toLoanDtos(
     const outbox = await ctx.db
       .query("notificationOutbox")
       .withIndex("by_loan", (q) => q.eq("loanId", loan._id))
+      .order("desc")
       .take(ACTIVITY_SCAN);
     const reminders = await ctx.db
       .query("reminders")
       .withIndex("by_loan", (q) => q.eq("loanId", loan._id))
+      .order("desc")
       .take(ACTIVITY_SCAN);
     result.push(
       toLoanDto({
@@ -606,6 +608,7 @@ export const attention = userQuery({
       const reminders = await ctx.db
         .query("reminders")
         .withIndex("by_loan", (q) => q.eq("loanId", loan._id))
+        .order("desc")
         .take(ACTIVITY_SCAN);
       const lastSent = reminders
         .filter((row) => row.status === "sent" && row.sentAt)

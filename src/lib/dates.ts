@@ -1,6 +1,6 @@
 import { TZDate } from "@date-fns/tz";
 
-export const APP_TIMEZONE = "Asia/Karachi";
+export const APP_TIMEZONE = "America/Chicago";
 
 const MONTHS = [
   "Jan",
@@ -128,6 +128,31 @@ export function weekendRange(today: string): { start: string; end: string } {
   const daysUntilSaturday = (6 - dow + 7) % 7 || 7;
   const start = addIsoDays(today, daysUntilSaturday);
   return { start, end: addIsoDays(start, 1) };
+}
+
+export function formatRelativeTime(at: number, nowMs = Date.now()): string {
+  const eventDay = todayIso(APP_TIMEZONE, at);
+  const today = todayIso(APP_TIMEZONE, nowMs);
+  const days = Math.round((utcDayMs(today) - utcDayMs(eventDay)) / 86_400_000);
+  if (days <= 0) {
+    if (nowMs - at < 60_000) {
+      return "just now";
+    }
+    const time = new Intl.DateTimeFormat("en-GB", {
+      timeZone: APP_TIMEZONE,
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).format(at);
+    return `today, ${time}`;
+  }
+  if (days === 1) {
+    return "yesterday";
+  }
+  if (days < 7) {
+    return `${days} days ago`;
+  }
+  return formatShortDate(eventDay);
 }
 
 export function formatAskedAt(createdAt: number, nowMs = Date.now()): string {
