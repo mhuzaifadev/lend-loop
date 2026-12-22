@@ -8,12 +8,29 @@ const geistSans = Geist({
   subsets: ["latin"],
 });
 
+const TAGLINE = "Borrow what you need. Lend what you don't.";
+
+// Link previews need absolute URLs. The image itself is opengraph-image.png in this folder.
+const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://lendloop.mhuzaifa.com";
+
 export const metadata: Metadata = {
+  metadataBase: new URL(APP_URL),
   title: {
     default: "LendLoop",
     template: "%s · LendLoop",
   },
-  description: "Borrow what you need. Lend what you don't.",
+  description: TAGLINE,
+  openGraph: {
+    type: "website",
+    siteName: "LendLoop",
+    title: "LendLoop",
+    description: TAGLINE,
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "LendLoop",
+    description: TAGLINE,
+  },
 };
 
 export const viewport: Viewport = {

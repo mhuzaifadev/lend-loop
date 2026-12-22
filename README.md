@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="public/lendloop-logo.svg" alt="LendLoop" height="52">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="public/lendloop-logo-dark.svg">
+    <img src="public/lendloop-logo.svg" alt="LendLoop" height="52">
+  </picture>
 </p>
 
 <h1 align="center">LendLoop</h1>
@@ -11,33 +14,42 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/mhuzaifadev/lend-loop/actions/workflows/ci.yml"><img src="https://github.com/mhuzaifadev/lend-loop/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
+</p>
+
+<p align="center">
   <a href="https://lendloop.mhuzaifa.com">Live demo</a> ·
+  <a href="#screenshots">Screenshots</a> ·
   <a href="#architecture">Architecture</a> ·
   <a href="#security-decisions">Security</a> ·
   <a href="n8n/README.md">n8n workflows</a> ·
   <a href="PRODUCTION.md">Production note</a>
 </p>
 
-**Stack:** Next.js 16 (App Router) · Clerk · Convex · n8n (self-hosted) · TypeScript · Tailwind v4 + shadcn/ui
+<p align="center">
+  <img src="public/screenshots/browse.png" alt="Browse page: search, category filters with counts, and tool cards showing availability and lender" width="100%">
+</p>
 
-> **A note on how this was built.** I used an LLM (Cursor and Claude) to write much of the code, and I designed the architecture, reviewed the output, and wrote the security rules and tests that check it. The test suite is the evidence that the rules hold, so the access-control, signing and idempotency behavior described below is covered by tests rather than by trust.
+**Stack:** Next.js 16 (App Router) · Clerk · Convex · n8n (self-hosted) · TypeScript · Tailwind v4 + shadcn/ui
 
 ---
 
 ## Contents
 
 1. [What it does](#what-it-does)
-2. [Architecture](#architecture)
-3. [Roles and permissions](#roles-and-permissions)
-4. [Security decisions](#security-decisions)
-5. [Data minimization](#data-minimization)
-6. [Local setup](#local-setup)
-7. [Environment variables](#environment-variables)
-8. [Convex API at a glance](#convex-api-at-a-glance)
-9. [Testing](#testing)
-10. [Demo script](#demo-script)
-11. [Repository layout](#repository-layout)
-12. [Known trade-offs](#known-trade-offs)
+2. [Screenshots](#screenshots)
+3. [Architecture](#architecture)
+4. [Roles and permissions](#roles-and-permissions)
+5. [Security decisions](#security-decisions)
+6. [Data minimization](#data-minimization)
+7. [Local setup](#local-setup)
+8. [Environment variables](#environment-variables)
+9. [Convex API at a glance](#convex-api-at-a-glance)
+10. [Testing](#testing)
+11. [Demo script](#demo-script)
+12. [Repository layout](#repository-layout)
+13. [Known trade-offs](#known-trade-offs)
+14. [How this was built](#how-this-was-built)
 
 ---
 
@@ -64,6 +76,42 @@
 | **WF1 Loan notifications** | Signed webhook from Convex | Verifies the signature, drops replays, emails the right person, reports the result back to Convex |
 | **WF2 Overdue reminders** | Daily 09:00 (`America/Chicago`) and a manual trigger | Asks Convex for overdue loans, emails each borrower, writes each result back |
 | **WF3 Error handler** | n8n Error Trigger | Emails ops and records the failure in Convex so it shows in the admin Automation tab |
+
+---
+
+## Screenshots
+
+<table>
+  <tr>
+    <td width="34%" rowspan="2" valign="top">
+      <img src="public/screenshots/request.png" alt="Request panel for a ladder with date presets and a calendar" width="100%">
+      <p><b>Request a tool.</b> Quick presets or a date range. Days already booked are crossed out, and the lender's email is never shown.</p>
+    </td>
+    <td width="66%" valign="top">
+      <img src="public/screenshots/home.png" alt="Home page with counts, items needing attention, the next seven days and new tools" width="100%">
+      <p><b>Home.</b> Only what needs attention, plus the week ahead.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="66%" valign="top">
+      <img src="public/screenshots/admin.png" alt="Admin page with loan totals, open automation issues and a table of all loans" width="100%">
+      <p><b>Admin.</b> All loans, listings, lenders, the audit log and automation issues.</p>
+    </td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="public/screenshots/sign-in.png" alt="Clerk sign-in with Google, Apple or email" width="100%">
+      <p><b>Sign in.</b> Clerk, with Google, Apple or email.</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="public/screenshots/account.png" alt="Clerk account settings, with email addresses blurred" width="100%">
+      <p><b>Account.</b> Profile and security are managed by Clerk. Email blurred here.</p>
+    </td>
+  </tr>
+</table>
 
 ---
 
@@ -412,6 +460,7 @@ npx convex env set LENDLOOP_N8N_HOOK_URL https://<random>.trycloudflare.com   # 
 | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | `.env.local` | no | Clerk frontend key |
 | `CLERK_SECRET_KEY` | `.env.local` | **yes** | Clerk server key (used by `src/proxy.ts`) |
 | `NEXT_PUBLIC_CLERK_SIGN_IN_URL`, `..._SIGN_UP_URL`, `..._FALLBACK_REDIRECT_URL` | `.env.local` | no | Routes (defaults in `.env.example`) |
+| `NEXT_PUBLIC_APP_URL` | `.env.local` | no | Optional. Base URL for link previews (`og:image`). Defaults to the demo URL |
 | `CLERK_JWT_ISSUER_DOMAIN` | Convex env | no | Lets Convex validate Clerk JWTs (required) |
 | `APP_URL` | Convex env | no | Base URL for links in emails |
 | `APP_TIMEZONE` | Convex env | no | Defines "today" for loans. Default `America/Chicago` |
@@ -538,6 +587,12 @@ I would rather you hear these from me:
 - **Mock email.** Emails go to Mailpit and the sender is a placeholder address. Production would use a transactional provider with its own idempotency key.
 - **Demo deployment uses development instances** of Clerk and Convex.
 - **Mailpit keeps messages in memory**, so restarting it clears the inbox.
+
+---
+
+## How this was built
+
+I used LLMs (Claude and Cursor) heavily for planning, code, tests and documentation. I directed the work, made the product and infrastructure decisions, and tested the result.
 
 ---
 
