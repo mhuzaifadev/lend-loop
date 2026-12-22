@@ -53,7 +53,7 @@ services:
       N8N_DIAGNOSTICS_ENABLED: "false"
       N8N_PERSONALIZATION_ENABLED: "false"
       # $env is allowed ONLY so workflows can read the three non-secret LENDLOOP_* URLs below.
-      # Secrets live in n8n credentials, never in env-read expressions. See docs/05 section 4 and ADR-011.
+      # Secrets live in n8n credentials, never in env-read expressions.
       N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
       # Code nodes need crypto.timingSafeEqual and crypto.randomUUID.
       # Set here for the n8n process; the runners sidecar also gets it (see n8n-task-runners.json).
